@@ -65,6 +65,11 @@ def open_from_peter(b, ticker, real=False, prima=None, contratos=None, force=Fal
     if any(p["contrato"] == o["contrato"] and p["tipo_cuenta"] == ("REAL" if real else "PAPEL") for p in b["abiertas"]):
         return None
     q = quote_contract(o["contrato"]) or {}
+    if not prima:
+        b_, a_ = q.get("bid") or 0, q.get("ask") or 0
+        if b_ <= 0 or a_ <= 0 or (a_ - b_) / ((a_ + b_) / 2) > 0.25:
+            raise SystemExit(f"{ticker}: sin cotización válida para {o['contrato']} (bid {b_}, ask {a_}); "
+                             "no se abre en papel hasta que haya comprador y vendedor con spread ≤ 25 %")
     px = prima or q.get("ask") or o["ask"]
     n = contratos or max(1, o.get("contratos_sugeridos") or 1)
     return new_pos(b, tipo_cuenta="REAL" if real else "PAPEL", ticker=ticker, contrato=o["contrato"], setup=s["setup"],
