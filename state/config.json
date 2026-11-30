@@ -1,6 +1,30 @@
 {
   "capital": 10000,
   "objetivo_ret_por_operacion_pct": 20,
-  "estado_setups": {"CALL-BREAKOUT": "APTO", "PUT-RUPTURA": "SOLO PAPEL", "CALL-PULLBACK": "SOLO PAPEL", "PUT-REBOTE": "SOLO PAPEL"},
-  "nota": "Valores por defecto. La configuración real (capital, cuenta) viene de la memoria privada al importar el estado."
+  "estado_setups": {
+    "CALL-BREAKOUT": "APTO",
+    "PUT-RUPTURA": "SOLO PAPEL",
+    "CALL-PULLBACK": "SOLO PAPEL",
+    "PUT-REBOTE": "SOLO PAPEL"
+  },
+  "nota": "Valores por defecto. La configuración real (capital, cuenta) viene de la memoria privada al importar el estado.",
+  "universo": [
+    "SPY",
+    "IBIT",
+    "NVDA",
+    "BNO",
+    "AVGO",
+    "TQQQ",
+    "ANT"
+  ],
+  "parametros": {
+    "risk_pct": 0.05,
+    "prem_pct": 0.1,
+    "exposicion_max": 0.3,
+    "dte_target": 21,
+    "dte_min": 14,
+    "dte_max": 45,
+    "min_dte_exit": 7,
+    "max_days": 5
+  }
 }

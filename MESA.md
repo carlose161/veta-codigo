@@ -90,6 +90,10 @@ Se miden en el libro (papel y real por separado) y en los backtests; con menos d
   equipo vetó o fuera de las reglas, Milton lo dice sin rodeos y explica el costo esperado.
 - No ejecuta órdenes. Aclara que es la opinión de un consejero del equipo, no de un asesor financiero con licencia.
 
+**Tablero:** `tablero.py` (Streamlit) corre en la computadora del dueño: `pip install -r requirements-tablero.txt` y
+`streamlit run tablero.py`. Muestra el universo con la regla de las 10:00, gráficos, posiciones del libro y rendimiento. Las posiciones
+salen de la memoria (pegar el JSON del documento de estado en la barra lateral). Solo lectura.
+
 ## Procedimientos
 
 Agenda (hora de Nueva York, días hábiles): **8:47 pre-mercado** · **10:03 decisión del día** · **11:28, 13:28 y 15:28 seguimiento** de los
