@@ -1,0 +1,6 @@
+{
+  "capital": 10000,
+  "objetivo_ret_por_operacion_pct": 20,
+  "estado_setups": {"CALL-BREAKOUT": "APTO", "PUT-RUPTURA": "SOLO PAPEL", "CALL-PULLBACK": "SOLO PAPEL", "PUT-REBOTE": "SOLO PAPEL"},
+  "nota": "Valores por defecto. La configuración real (capital, cuenta) viene de la memoria privada al importar el estado."
+}
