@@ -5,11 +5,31 @@ cd "$(dirname "$0")"
 modo="${1:-premercado}"
 case "$modo" in
   premercado)
-    python3 warren.py   || echo "WARREN_FALLO"
+    if python3 -c "import json,sys;sys.exit(0 if json.load(open('state/config.json')).get('universo') else 1)" 2>/dev/null; then
+      python3 warren.py --lista || echo "WARREN_FALLO"
+    else
+      python3 warren.py   || echo "WARREN_FALLO"
+    fi
     python3 peter.py    || echo "PETER_FALLO"
     python3 libro.py revisar     || echo "LIBRO_FALLO"
     python3 libro.py rendimiento > /dev/null || true
     python3 larry.py > /dev/null || echo "LARRY_FALLO"
+    ;;
+  decision)
+    # 10:00 — Peter: rango de apertura en CALL y PUT con backtest; Larry; el libro abre en papel lo activado
+    python3 orb.py || echo "ORB_FALLO"
+    python3 larry.py --peter orb.json --out larry_orb.json > /dev/null || echo "LARRY_FALLO"
+    python3 - <<'PY'
+import json, subprocess
+from common import load
+orb = load("orb.json", {}) or {}; ly = {i["ticker"]: i for i in (load("larry_orb.json", {}) or {}).get("ideas", [])}
+for r in orb.get("analisis", []):
+    s = r.get("senal")
+    if s and s.get("estado", "").startswith("ACTIVADA") and ly.get(r["ticker"], {}).get("veredicto") != "VETADA":
+        out = subprocess.run(["python3", "libro.py", "abrir", "--ticker", r["ticker"], "--archivo", "orb.json"], capture_output=True, text=True)
+        print(r["ticker"], (out.stdout or out.stderr).strip().splitlines()[-1] if (out.stdout or out.stderr).strip() else "")
+PY
+    python3 libro.py rendimiento > /dev/null
     ;;
   radar)
     # uso: ./mesa.sh radar T1,T2,...  (tickers del escáner del plugin)
@@ -20,11 +40,13 @@ case "$modo" in
     python3 peter.py > /dev/null 2>&1 || echo "PETER_FALLO"
     RAD=$(python3 estado.py radar); [ -n "$RAD" ] && { python3 peter.py --tickers "$RAD" --out peter_radar.json --origen Radar > /dev/null 2>&1 || echo "PETER_RADAR_FALLO"; }
     python3 libro.py revisar || echo "LIBRO_FALLO"
+    python3 -c "import json,sys;sys.exit(0 if json.load(open('state/config.json')).get('universo') else 1)" 2>/dev/null && { python3 orb.py > /dev/null 2>&1 || echo "ORB_FALLO"; }
     python3 monitor.py       || echo "MONITOR_FALLO"
     ;;
   semanal)
-    [ -n "$(python3 -c 'import json;print(json.load(open("state/warren.json")).get("lista",[{}])[0].get("pe",""))' 2>/dev/null)" ] || python3 warren.py > /dev/null 2>&1
-    python3 backtest.py --universo warren --optimizar > state/bt_warren.txt 2>&1; cp state/backtest.json state/backtest_warren.json
+    UNI=$(python3 -c "import json;print(','.join(json.load(open('state/config.json')).get('universo',[])))" 2>/dev/null)
+    [ -n "$UNI" ] && BTW="--tickers $UNI" || { python3 warren.py > /dev/null 2>&1; BTW="--universo warren"; }
+    python3 backtest.py $BTW --optimizar > state/bt_warren.txt 2>&1; cp state/backtest.json state/backtest_warren.json
     python3 backtest.py --universo amplio --optimizar > state/bt_amplio.txt 2>&1; cp state/backtest.json state/backtest_amplio.json
     python3 libro.py rendimiento > /dev/null
     python3 larry.py > /dev/null

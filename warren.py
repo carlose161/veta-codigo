@@ -130,6 +130,47 @@ def options_check(sym, px):
         return None
 
 
+def lista(tickers):
+    """Modo lista fija: contexto fundamental de cada ticker, sin filtrar a nadie (los ETF no tienen fundamentales)."""
+    from common import next_earnings
+    tick = {}
+    for v in get_json("https://www.sec.gov/files/company_tickers.json", SEC_UA).values():
+        tick.setdefault(v["ticker"], v["cik_str"])
+    out = []
+    for sym in tickers:
+        r = {"ticker": sym}
+        try:
+            bars, meta = daily_bars(sym, "1y")
+            px = meta.get("regularMarketPrice") or bars[-1]["c"]
+            r.update({"empresa": meta.get("longName") or meta.get("shortName"), "tipo": meta.get("instrumentType"),
+                      "precio": round(px, 2), "max_52s": round(max(b["h"] for b in bars), 2), "min_52s": round(min(b["l"] for b in bars), 2),
+                      "dias_cotizando": len(bars)})
+            if meta.get("instrumentType") == "EQUITY":
+                r["earnings"] = next_earnings(sym)
+                cik = tick.get(sym.replace("-", "."))
+                if cik:
+                    f = sec_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")
+                    eps, eps_end, _, _ = first(f, ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"], ttm, "USD/shares")
+                    op, _, _, _ = first(f, ["OperatingIncomeLoss"], ttm, "USD")
+                    assets, _ = latest_instant(f, "Assets"); cl, _ = latest_instant(f, "LiabilitiesCurrent"); sh = latest_shares(f)
+                    if eps: r["eps_ttm"] = round(eps, 2); r["pe"] = round(px / eps, 1) if eps > 0 else None; r["datos_hasta"] = eps_end
+                    if op and assets and cl and assets - cl > 0: r["roce_pct"] = round(op / (assets - cl) * 100, 1)
+                    if op and sh: r["eps_normalizado"] = round(op * 0.79 / sh, 2)
+                    g = ytd_growth(f, "EarningsPerShareDiluted", "USD/shares")
+                    if g is not None: r["crec_eps_ytd_pct"] = round(g * 100, 1)
+                else:
+                    r["nota"] = "Sin datos en la SEC todavía (empresa recién listada o extranjera)."
+            opt = options_check(sym, px)
+            if opt: r["prima_call_delta05"] = opt["prima"]
+        except Exception as e:
+            r["error"] = f"{type(e).__name__}: {e}"
+        out.append(r)
+    res = {"fecha": str(now_ny().date()), "modo": "lista", "lista": out}
+    save("warren.json", res)
+    for r in out:
+        print(r)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pe", type=float, default=18)
@@ -140,7 +181,11 @@ def main():
     ap.add_argument("--precio-max", type=float, default=150)
     ap.add_argument("--max", type=int, default=10)
     ap.add_argument("--min-dollar-vol", type=float, default=20e6)
+    ap.add_argument("--lista", nargs="?", const="config", help="modo lista fija: tickers separados por comas, o vacío para usar config.universo")
     a = ap.parse_args()
+    if a.lista:
+        tk = (load("config.json", {}) or {}).get("universo", []) if a.lista == "config" else a.lista.split(",")
+        return lista(tk)
     today = now_ny().date()
     y = today.year - 1
     # Etapa 1: pre-filtro barato con "frames" (un dato por empresa para todo el mercado)

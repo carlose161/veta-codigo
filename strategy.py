@@ -29,7 +29,7 @@ Gestión de la opción (idéntica en backtest y libro):
 """
 P = dict(adx_min=20, rsi_pb=(40, 60), vol_mult=1.3, breakout_n=20, stop_min_atr=1.0, stop_max_atr=2.5,
          target_r=2.0, dte_target=45, dte_min=30, dte_max=60, delta=0.60, opt_stop=-0.50, be_trigger=0.40,
-         max_days=10, min_dte_exit=21, risk_pct=0.02, prem_pct=0.05,
+         max_days=10, min_dte_exit=21, risk_pct=0.02, prem_pct=0.05, exposicion_max=0.30,
          setups=("CALL-BREAKOUT", "CALL-PULLBACK", "PUT-RUPTURA", "PUT-REBOTE"))
 
 try:  # la revisión semanal puede ajustar parámetros en state/config.json → "parametros"

@@ -11,6 +11,11 @@ def main():
     pj = load("peter.json", {}) or {}; prev = load("monitor.json", {}) or {}
     rad = load("peter_radar.json", {}) or {}
     filas = list(pj.get("analisis", []))
+    orb = load("orb.json", {}) or {}
+    if (orb.get("fecha") or "")[:10] == now_ny().strftime("%Y-%m-%d"):
+        ya0 = {r.get("ticker") for r in filas}
+        filas = [r for r in filas if r.get("ticker") not in {o.get("ticker") for o in orb.get("analisis", [])}] + \
+                [dict(r, origen="decisión 10:00") for r in orb.get("analisis", [])]
     if rad.get("fecha", "")[:10] == now_ny().strftime("%Y-%m-%d"):
         ya = {r.get("ticker") for r in filas}
         filas += [dict(r, origen="radar") for r in rad.get("analisis", []) if r.get("ticker") not in ya]

@@ -72,6 +72,13 @@ def open_from_peter(b, ticker, real=False, prima=None, contratos=None, force=Fal
                              "no se abre en papel hasta que haya comprador y vendedor con spread ≤ 25 %")
     px = prima or q.get("ask") or o["ask"]
     n = contratos or max(1, o.get("contratos_sugeridos") or 1)
+    cuenta = "REAL" if real else "PAPEL"
+    cfg = load("config.json", {}) or {}
+    cap = cfg.get("capital", 10000)
+    expo = sum(p["prima_entrada"] * 100 * p["contratos"] for p in b["abiertas"] if p["tipo_cuenta"] == cuenta)
+    if not real and expo + px * 100 * n > P["exposicion_max"] * cap:
+        raise SystemExit(f"{ticker}: no se abre: la exposición {cuenta} pasaría de ${expo:.0f} a ${expo + px*100*n:.0f}, "
+                         f"sobre el máximo de {P['exposicion_max']*100:.0f} % del capital (${P['exposicion_max']*cap:.0f})")
     return new_pos(b, tipo_cuenta="REAL" if real else "PAPEL", ticker=ticker, contrato=o["contrato"], setup=s["setup"],
                    estado_setup=s.get("estado_setup"), tipo=s["tipo"], entrada_sub=s["entrada"], stop_sub=s["stop"],
                    stop_inicial=s["stop"], objetivo_sub=s["objetivo"], prima_entrada=px, contratos=n,

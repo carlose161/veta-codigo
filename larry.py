@@ -112,13 +112,21 @@ def main():
             if o.get("escenario_objetivo_pct", 0) < 1.5 * abs(o.get("escenario_stop_pct", -1)):
                 why.append("relación ganancia/pérdida de la opción menor a 1.5")
         if s.get("estado_setup") != "APTO":
-            paper.append(f"setup {s['setup']} sin evidencia positiva en backtest (SOLO PAPEL)")
-        if s["estado"].startswith("INVALIDADA"):
+            ev = s.get("evidencia_lado")
+            paper.append(f"setup {s['setup']} sin evidencia positiva suficiente (SOLO PAPEL)"
+                         + (f": historial de 59 sesiones n={ev['n']}, R promedio {ev['R_prom']}" if ev else ""))
+        elif s.get("evidencia_lado"):
+            ev = s["evidencia_lado"]
+            why.append(f"evidencia: {ev['n']} rupturas iguales en 59 sesiones, objetivo primero {ev['objetivo_pct']}%, stop primero {ev['stop_pct']}%, "
+                       f"R promedio {ev['R_prom']} — muestra corta y de un solo régimen de mercado")
+        if s["estado"].startswith(("INVALIDADA", "CUMPLIDA")):
+            veto.append(f"la señal ya no es operable: {s['estado']}")
+        if False:
             veto.append("la señal ya se invalidó (precio en el stop)")
         elif s["estado"].startswith("ACTIVADA"):
             ext = abs(r["precio"] - s["entrada"]) / max(s["atr"], 1e-9)
             if ext > 0.5: paper.append(f"el precio ya corrió {ext:.1f} ATR desde el disparador: perseguir el precio empeora el R:R")
-        if (s["tipo"] == "call") != r.get("macd_sobre_senal", True):
+        if "macd_sobre_senal" in r and (s["tipo"] == "call") != r["macd_sobre_senal"]:
             why.append("MACD no confirma la dirección")
         fw = fund.get(t, {}).get("_larry_fund", [])
         if s["tipo"] == "put" and t in fund:
