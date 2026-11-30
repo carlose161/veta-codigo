@@ -110,7 +110,13 @@ Agenda (hora de Nueva York, días hábiles): 7:52 reunión pre-mercado · 8:17 r
    operación `replace` sobre el id del bloque de código, con `ifHash` e `ifRev` de la lectura (como enseña `topic.editing`),
    como markdown "```json\n<la línea>\n```". Si el reemplazo es rechazado porque otra tarea guardó antes, volver a leer,
    importar de nuevo SOLO el libro y la vigilancia de la versión nueva si cambiaron, re-exportar y reintentar una vez.
-5. Los reportes se envían al usuario con SendUserMessage; no se guardan en archivos.
+5. **Reportes (siempre que haya reporte, también en 2b aunque no guarde memoria):** además de enviarlo con SendUserMessage,
+   publícalo en el documento de Claude Docs "VETA – Reportes" (https://claude.ai/artifact/SoTqqcX7CojAqMZdxMkuGK ·
+   id `d0f138cf-4647-49ca-8d75-231fed927720`), el más reciente arriba: lee el documento (`read` del proyecto → su nodo → `view`);
+   si el primer título de nivel 2 (`##`) ya es el día de hoy (formato "Lunes 30 nov 2026"), inserta el reporte justo después de ese
+   título; si no, inserta después del párrafo introductorio un `## <día de hoy>` y debajo el reporte. Cada reporte empieza con
+   `### HH:MM · <nombre de la tarea>` (hora de Nueva York) y lleva el mismo contenido que el mensaje, en markdown (tablas incluidas).
+   Una sola operación `insert` con `"side":"after"` sobre el id del bloque. Si falla, dilo al final del mensaje al usuario.
 
 ### 1. Reunión pre-mercado (diaria, antes de la apertura)
 1. `./mesa.sh premercado` (Warren → Peter → libro → Larry). Si un paso imprime `*_FALLO`, el reporte lo dice; no se inventan datos.
