@@ -130,8 +130,9 @@ def options_check(sym, px):
         return None
 
 
-def lista(tickers):
-    """Modo lista fija: contexto fundamental de cada ticker, sin filtrar a nadie (los ETF no tienen fundamentales)."""
+def lista(tickers, guardar="warren.json", imprimir=True):
+    """Modo lista fija: contexto fundamental de cada ticker, sin filtrar a nadie (los ETF no tienen fundamentales).
+    guardar=None no toca state/warren.json (lo usa consulta.py para tickers fuera del universo). Devuelve la lista."""
     from common import next_earnings
     tick = {}
     for v in get_json("https://www.sec.gov/files/company_tickers.json", SEC_UA).values():
@@ -166,9 +167,12 @@ def lista(tickers):
             r["error"] = f"{type(e).__name__}: {e}"
         out.append(r)
     res = {"fecha": str(now_ny().date()), "modo": "lista", "lista": out}
-    save("warren.json", res)
-    for r in out:
-        print(r)
+    if guardar:
+        save(guardar, res)
+    if imprimir:
+        for r in out:
+            print(r)
+    return out
 
 
 def main():
