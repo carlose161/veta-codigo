@@ -32,14 +32,16 @@ def main():
     if w.get("fecha") != str(today):
         gen.append(f"Warren: la lista es del {w.get('fecha')}, no de hoy. Re-ejecutar o advertir.")
     lst = w.get("lista", [])
-    if len(lst) > 10: gen.append("Warren entregó más de 10 empresas.")
-    if len(lst) < 5: gen.append(f"Warren solo encontró {len(lst)} empresas: los filtros son muy estrictos; la lista no es diversificada.")
+    modo_lista = w.get("modo") == "lista"  # lista fija del dueño: el filtro de búsqueda no aplica
+    if not modo_lista:
+        if len(lst) > 10: gen.append("Warren entregó más de 10 empresas.")
+        if len(lst) < 5: gen.append(f"Warren solo encontró {len(lst)} empresas: los filtros son muy estrictos; la lista no es diversificada.")
     sectors = {}
     lst = [r for r in lst if "pe" in r]  # tras importar estado solo hay tickers: sin datos no hay notas de Warren
     for r in lst:
         notes = []
         c = w.get("criterios", {})
-        if not (r["pe"] < c.get("pe_max", 15) and r["roce_pct"] > c.get("roce_min_pct", 20) and r["eps_normalizado"] > c.get("eps_norm_min", 10)):
+        if not modo_lista and not (r["pe"] < c.get("pe_max", 15) and r["roce_pct"] > c.get("roce_min_pct", 20) and r["eps_normalizado"] > c.get("eps_norm_min", 10)):
             notes.append("NO cumple los criterios (error de Warren)")
         try:
             age = (today - datetime.strptime(r["datos_hasta"], "%Y-%m-%d").date()).days
