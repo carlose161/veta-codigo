@@ -216,7 +216,7 @@ def now_ny():
 
 def save(name, obj):
     p = os.path.join(STATE, name)
-    with open(p, "w") as f:
+    with open(p, "w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2, ensure_ascii=False, default=str)
     return p
 
@@ -225,7 +225,7 @@ def load(name, default=None):
     p = os.path.join(STATE, name)
     if not os.path.exists(p):
         return default
-    with open(p) as f:
+    with open(p, encoding="utf-8") as f:
         return json.load(f)
 
 

@@ -14,17 +14,16 @@ Las posiciones vienen de la memoria de la firma: copia el bloque JSON del docume
 y pégalo en la barra lateral ("Cargar memoria"). Queda guardado en state/ de esta carpeta (no se sube a ningún lado).
 Datos gratuitos de Yahoo con posible retraso. Solo lectura: el tablero no coloca órdenes.
 """
-import io, contextlib, os, tempfile
+import io, contextlib, os, subprocess, sys, tempfile
 from datetime import datetime
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-import json
-from common import daily_bars, indicators, load, save, now_ny, next_earnings
-from strategy import P, trend, watch_note
-import orb, libro, estado, warren, peter
+from common import ROOT, STATE, daily_bars, indicators, load, now_ny
+from strategy import P
+import orb, libro, estado, flujo, consulta
 
 UNIVERSO_DEF = ["SPY", "IBIT", "NVDA", "BNO", "AVGO", "TQQQ", "ANT"]
 ORO, VERDE, ROJO, GRIS = "#C9A227", "#2E9E6A", "#D0463C", "#8A8F98"
@@ -63,6 +62,26 @@ def diario(sym):
         if k in ind:
             df[k] = ind[k]
     return df
+
+
+def _flujo_uno(sym, dias_max, dias_min):
+    try:
+        return flujo.analyze(sym, dias_max, dias_min)
+    except Exception as e:  # noqa
+        return {"ticker": sym, "error": f"{type(e).__name__}: {e}", "filas": []}
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def flujo_de(tickers, dias_max, dias_min):
+    """Lee las cadenas de varios tickers en paralelo (4 a la vez, para no saturar a Yahoo)."""
+    from concurrent.futures import ThreadPoolExecutor
+    from common import _yahoo_crumb
+    try:
+        _yahoo_crumb()  # una sola vez, antes de abrir los hilos
+    except Exception:
+        pass
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        return list(ex.map(lambda t: _flujo_uno(t, dias_max, dias_min), tickers))
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -112,52 +131,8 @@ with st.sidebar:
     st.caption("Datos gratuitos con posible retraso. Solo lectura: no coloca órdenes. No es asesoría financiera.")
 
 st.markdown('<span class="veta">◆ VETA</span> &nbsp; Tablero de la firma', unsafe_allow_html=True)
-tab_hoy, tab_an, tab_graf, tab_pos, tab_rend, tab_rep = st.tabs(["Hoy", "Analizar ticker", "Gráficos", "Posiciones", "Rendimiento", "Reportes"])
-
-
-# ---------------------------------------------------------------- gráficos (funciones)
-def grafico5(sym, dias, r=None):
-    try:
-        df, meta = velas5(sym)
-        fechas = sorted(df["d"].unique())[-dias:]
-        d5 = df[df["d"].isin(fechas)].copy()
-        d5["x"] = d5["t"].dt.strftime("%m-%d %H:%M")
-        fig = go.Figure(go.Candlestick(x=d5["x"], open=d5["o"], high=d5["h"], low=d5["l"], close=d5["c"], name=sym,
-                                       increasing_line_color=VERDE, decreasing_line_color=ROJO))
-        hoy = d5[d5["d"] == fechas[-1]].copy()
-        tp = (hoy["h"] + hoy["l"] + hoy["c"]) / 3
-        hoy["vwap"] = (tp * hoy["v"]).cumsum() / hoy["v"].cumsum().replace(0, pd.NA)
-        fig.add_trace(go.Scatter(x=hoy["x"], y=hoy["vwap"], name="VWAP", line=dict(color=ORO, width=1.5)))
-        r = analizar(sym)
-        if r.get("rango_alto"):
-            fig.add_hline(y=r["rango_alto"], line_dash="dot", line_color=GRIS, annotation_text="rango alto")
-            fig.add_hline(y=r["rango_bajo"], line_dash="dot", line_color=GRIS, annotation_text="rango bajo")
-        s = r.get("senal")
-        if s:
-            fig.add_hline(y=s["entrada"], line_color=ORO, annotation_text=f"entrada {s['entrada']}")
-            fig.add_hline(y=s["stop"], line_color=ROJO, line_dash="dash", annotation_text=f"stop {s['stop']}")
-            fig.add_hline(y=s["objetivo"], line_color=VERDE, line_dash="dash", annotation_text=f"objetivo {s['objetivo']}")
-        fig.update_layout(height=460, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10),
-                          title=f"{sym} · 5 min", xaxis=dict(type="category", nticks=12), legend=dict(orientation="h"))
-        st.plotly_chart(fig, width="stretch")
-    except Exception as e:
-        st.warning(f"No pude descargar las velas de 5 min de {sym}: {e}")
-
-
-def grafico_diario(sym):
-    try:
-        dd = diario(sym).tail(180)
-        dd["x"] = pd.to_datetime(dd["t"])
-        fig2 = go.Figure(go.Candlestick(x=dd["x"], open=dd["o"], high=dd["h"], low=dd["l"], close=dd["c"], name=sym,
-                                        increasing_line_color=VERDE, decreasing_line_color=ROJO))
-        for k, col in (("sma20", ORO), ("sma50", "#5B8DEF"), ("sma200", GRIS)):
-            if k in dd:
-                fig2.add_trace(go.Scatter(x=dd["x"], y=dd[k], name=k.upper(), line=dict(color=col, width=1.3)))
-        fig2.update_layout(height=380, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10),
-                           title=f"{sym} · diario (6 meses)", legend=dict(orientation="h"))
-        st.plotly_chart(fig2, width="stretch")
-    except Exception as e:
-        st.warning(f"No pude descargar el diario de {sym}: {e}")
+tab_hoy, tab_graf, tab_cons, tab_flujo, tab_pos, tab_rend, tab_rep = st.tabs(
+    ["Hoy", "Gráficos", "Analizar ticker", "Flujo inusual", "Posiciones", "Rendimiento", "Reportes"])
 
 
 # ---------------------------------------------------------------- Hoy
@@ -204,10 +179,7 @@ def pinta_hoy():
         if v.startswith(("INVALIDADA", "CUMPLIDA")):
             return f"color:{GRIS}"
         return ""
-    num = [c for c in ("Precio", "Rango alto", "Rango bajo", "Entrada", "Stop", "Objetivo") if c in df]
-    sty = df.style.format({c: "{:,.2f}" for c in num}, na_rep="")
-    if "Estado" in df:
-        sty = sty.map(color, subset=["Estado"])
+    sty = df.style.map(color, subset=["Estado"]) if "Estado" in df else df.style
     st.dataframe(sty, hide_index=True, width="stretch")
     st.caption("Regla de las 10:00: CALL si una vela de 5 min cierra sobre el rango y el VWAP con tendencia diaria no bajista; "
                "PUT al revés. Stop = mitad del rango; objetivo = el mayor entre 2R y 1 ATR. La evidencia es la misma regla en "
@@ -222,173 +194,207 @@ with tab_hoy:
         pinta_hoy()
 
 
-# ---------------------------------------------------------------- Analizar ticker
-@st.cache_data(ttl=300, show_spinner=False)
-def fundamentales(sym):
-    with contextlib.redirect_stdout(io.StringIO()):
-        try:
-            return warren.lista([sym], guardar=False)[0]
-        except Exception as e:
-            return {"ticker": sym, "error": str(e)}
-
-
-@st.cache_data(ttl=120, show_spinner=False)
-def contexto_diario(sym):
-    b, meta = daily_bars(sym, "1y")
-    ind = indicators(b)
-    i = len(b) - 1
-    f = lambda k: ind[k][i] if ind.get(k) and ind[k][i] is not None else None
-    hi20 = max(x["h"] for x in b[max(0, i - 20):i]) if i > 1 else None
-    lo20 = min(x["l"] for x in b[max(0, i - 20):i]) if i > 1 else None
-    prev = b[i - 1]["c"] if i >= 1 else None
-    return {"precio": meta.get("regularMarketPrice") or b[i]["c"], "previo": prev, "tendencia": trend(ind, i),
-            "sma20": f("sma20"), "sma50": f("sma50"), "sma200": f("sma200"), "rsi": f("rsi"), "atr": f("atr"),
-            "adx": f("adx"), "hv20": f("hv20"), "max20": hi20, "min20": lo20,
-            "nota": watch_note(b, ind, i) if i > 25 else "Historial corto: pocas sesiones para tendencia diaria."}
-
-
-@st.cache_data(ttl=120, show_spinner=False)
-def contrato(sym, sig_json, spot, earn):
-    sig = json.loads(sig_json)
-    with contextlib.redirect_stdout(io.StringIO()):
-        try:
-            return peter.pick_option(sym, sig, spot, earn, capital())
-        except Exception as e:
-            return {"error": str(e)}
-
-
-def fmt(x, d=2):
-    return "—" if x is None else f"{x:,.{d}f}"
-
-
-with tab_an:
-    c1, c2 = st.columns([2, 1])
-    sym_in = c1.text_input("Ticker", placeholder="p. ej. AMD, META, GLD", key="an_tk").strip().upper()
-    c2.write("")
-    go_btn = c2.button("Analizar", type="primary", width="stretch")
-    if go_btn and sym_in:
-        st.session_state["an_sym"] = sym_in
-    sym = st.session_state.get("an_sym")
-    if sym:
-        with st.spinner(f"Warren, Peter y Larry analizan {sym}…"):
-            try:
-                dctx = contexto_diario(sym)
-            except Exception as e:
-                st.error(f"No encontré datos de {sym} (¿está bien escrito?): {e}")
-                dctx = None
-            if dctx:
-                fu = fundamentales(sym)
-                r = analizar(sym)
-        if dctx:
-            px, prev = dctx["precio"], dctx["previo"]
-            k = st.columns(5)
-            k[0].metric(fu.get("empresa") or sym, f"US$ {fmt(px)}", f"{(px / prev - 1) * 100:+.2f} %" if prev else None)
-            k[1].metric("Tendencia diaria", dctx["tendencia"])
-            k[2].metric("RSI 14", fmt(dctx["rsi"], 0))
-            k[3].metric("ATR (rango diario)", f"US$ {fmt(dctx['atr'])}")
-            k[4].metric("Volatilidad 20 d", f"{dctx['hv20'] * 100:.0f} %" if dctx["hv20"] else "—")
-
-            st.markdown("#### Warren · contexto")
-            tipo = fu.get("tipo")
-            linea = [f"Tipo: **{tipo or '—'}**", f"52 semanas: {fmt(fu.get('min_52s'))} – {fmt(fu.get('max_52s'))}"]
-            if tipo == "EQUITY":
-                linea += [f"P/E: **{fmt(fu.get('pe'), 1)}**", f"ROCE: {fmt(fu.get('roce_pct'), 1)} %",
-                          f"EPS (12 m): {fmt(fu.get('eps_ttm'))}", f"crec. EPS: {fmt(fu.get('crec_eps_ytd_pct'), 1)} %",
-                          f"próximos resultados: **{fu.get('earnings') or '—'}**"]
-            st.write(" · ".join(linea))
-            if fu.get("datos_hasta"):
-                st.caption(f"Datos de la SEC hasta {fu['datos_hasta']}.")
-            if fu.get("nota") or fu.get("error"):
-                st.caption(fu.get("nota") or f"Fundamentales no disponibles: {fu['error']}")
-            if sym == "ANT":
-                st.caption("ANT es Anthropic, la empresa que creó a Claude: el equipo no es neutral con este ticker.")
-
-            st.markdown("#### Peter · técnico")
-            st.write(f"SMA20 {fmt(dctx['sma20'])} · SMA50 {fmt(dctx['sma50'])} · SMA200 {fmt(dctx['sma200'])} · "
-                     f"máx./mín. 20 días {fmt(dctx['max20'])} / {fmt(dctx['min20'])} · ADX {fmt(dctx['adx'], 0)}")
-            st.write(f"**Diario:** {dctx['nota']}")
-            if r.get("error"):
-                st.warning(f"Sin velas de 5 minutos: {r['error']}")
-            else:
-                ev = r.get("evidencia") or {}
-                s = r.get("senal")
-                st.write(f"**Regla de las 10:00:** {(s or {}).get('estado') or r.get('que_esperar', '')}")
-                st.write(f"Evidencia 59 sesiones — CALL: {evid(ev.get('call'))} · PUT: {evid(ev.get('put'))}")
-                grafico5(sym, 1, r)
-
-            st.markdown("#### Contrato sugerido")
-            earn = fu.get("earnings")
-            s = (r or {}).get("senal")
-            if s:
-                sig = {k2: s[k2] for k2 in ("tipo", "entrada", "stop", "objetivo", "riesgo_accion", "atr")}
-                st.caption(f"Con la señal de hoy ({s['setup']} a las {s['hora_ruptura']}).")
-            else:
-                lado = st.radio("Sin señal hoy. Plan hipotético para:", ["call", "put"], horizontal=True, key="an_lado",
-                                format_func=str.upper)
-                a = dctx["atr"] or px * 0.02
-                sig = {"tipo": lado, "entrada": px, "stop": px - a if lado == "call" else px + a,
-                       "objetivo": px + 2 * a if lado == "call" else px - 2 * a, "riesgo_accion": a, "atr": a}
-                st.caption(f"Hipotético: entrada {fmt(px)}, stop a 1 ATR ({fmt(sig['stop'])}), objetivo a 2 ATR ({fmt(sig['objetivo'])}).")
-            o = contrato(sym, json.dumps(sig), px, earn)
-            if o.get("error"):
-                st.warning(o["error"])
-            else:
-                cc = st.columns(4)
-                cc[0].metric("Contrato", o["contrato"])
-                cc[1].metric("Prima (ask)", f"US$ {o['prima_por_contrato']:,.0f}", f"spread {o['spread_pct']} %", delta_color="off")
-                cc[2].metric("Delta · días", f"{o['delta']} · {o['dte']} d")
-                cc[3].metric("Escenario objetivo / stop", f"{o['escenario_objetivo_pct']:+.0f} % / {o['escenario_stop_pct']:+.0f} %")
-                tope = capital() * param("prem_pct")
-                st.write(f"Contratos dentro del tope de 10 % (US$ {tope:,.0f}): **{o['contratos_sugeridos']}** · costo US$ {o['costo_total']:,.0f} · "
-                         f"stop de la prima en {o['stop_prima']}")
-                if o["contratos_sugeridos"] == 0:
-                    st.caption("Un contrato cuesta más que el tope por operación: busca un vencimiento más corto o un strike más alejado.")
-
-            st.markdown("#### Larry · objeciones")
-            obj = []
-            ev_lado = ((r or {}).get("evidencia") or {}).get(sig["tipo"]) or {}
-            if not ev_lado.get("n") or ev_lado["n"] < 12:
-                obj.append("Muy pocos casos en 59 sesiones para confiar en la evidencia.")
-            elif (ev_lado.get("R_prom") or 0) <= 0.2:
-                obj.append(f"La evidencia del lado {sig['tipo'].upper()} es pobre (R {ev_lado.get('R_prom'):+.2f}).")
-            if dctx["tendencia"] == "BAJISTA" and sig["tipo"] == "call" or dctx["tendencia"] == "ALCISTA" and sig["tipo"] == "put":
-                obj.append("Va contra la tendencia diaria.")
-            if not o.get("error") and o.get("earnings_en_vida_opcion"):
-                obj.append(f"Hay resultados ({earn}) antes del vencimiento: riesgo de salto y caída de volatilidad.")
-            if not o.get("error") and (o.get("spread_pct") or 0) > 8:
-                obj.append(f"Spread de {o['spread_pct']} %: se pierde al entrar y al salir.")
-            if not s:
-                obj.append("No hay señal hoy: es un plan hipotético, no una idea del equipo.")
-            st.write("\n".join(f"- {x}" for x in obj) if obj else "Sin objeciones de fondo. Igual es evidencia de un solo régimen de mercado.")
-            st.caption("Análisis automático con datos gratuitos. No es asesoría financiera; la decisión es tuya.")
-
-
-# ---------------------------------------------------------------- Reportes
-with tab_rep:
-    pref = load("tablero.json", {}) or {}
-    url = pref.get("reportes_url", "")
-    st.markdown("Los reportes de la firma (pre-mercado, decisión de las 10:03, seguimiento y semanal) se publican en el documento "
-                "**VETA – Reportes** de tu cuenta de Claude. Ese documento es privado: el tablero no puede leerlo, pero lo abre en un clic.")
-    if url:
-        st.link_button("Abrir VETA – Reportes", url, type="primary")
-    nuevo = st.text_input("Enlace del documento", value=url, placeholder="https://claude.ai/artifact/…")
-    if nuevo != url and st.button("Guardar enlace"):
-        save("tablero.json", dict(pref, reportes_url=nuevo.strip()))
-        st.rerun()
-    b = libro.book()
-    if b.get("eventos"):
-        st.markdown("#### Últimos movimientos del libro")
-        st.dataframe(pd.DataFrame(b["eventos"][::-1][:15]).rename(columns={"t": "Hora", "txt": "Evento"}), hide_index=True, width="stretch")
-
-
 # ---------------------------------------------------------------- Gráficos
 with tab_graf:
     if universo:
         cs = st.columns([1, 1, 2])
         sym = cs[0].selectbox("Ticker", universo)
         dias = cs[1].radio("Velas de 5 min", [1, 2, 5], horizontal=True, format_func=lambda d: f"{d} día" + ("s" if d > 1 else ""))
-        grafico5(sym, dias)
-        grafico_diario(sym)
+        try:
+            df, meta = velas5(sym)
+            fechas = sorted(df["d"].unique())[-dias:]
+            d5 = df[df["d"].isin(fechas)].copy()
+            d5["x"] = d5["t"].dt.strftime("%m-%d %H:%M")
+            fig = go.Figure(go.Candlestick(x=d5["x"], open=d5["o"], high=d5["h"], low=d5["l"], close=d5["c"], name=sym,
+                                           increasing_line_color=VERDE, decreasing_line_color=ROJO))
+            hoy = d5[d5["d"] == fechas[-1]].copy()
+            tp = (hoy["h"] + hoy["l"] + hoy["c"]) / 3
+            hoy["vwap"] = (tp * hoy["v"]).cumsum() / hoy["v"].cumsum().replace(0, pd.NA)
+            fig.add_trace(go.Scatter(x=hoy["x"], y=hoy["vwap"], name="VWAP", line=dict(color=ORO, width=1.5)))
+            r = analizar(sym)
+            if r.get("rango_alto"):
+                fig.add_hline(y=r["rango_alto"], line_dash="dot", line_color=GRIS, annotation_text="rango alto")
+                fig.add_hline(y=r["rango_bajo"], line_dash="dot", line_color=GRIS, annotation_text="rango bajo")
+            s = r.get("senal")
+            if s:
+                fig.add_hline(y=s["entrada"], line_color=ORO, annotation_text=f"entrada {s['entrada']}")
+                fig.add_hline(y=s["stop"], line_color=ROJO, line_dash="dash", annotation_text=f"stop {s['stop']}")
+                fig.add_hline(y=s["objetivo"], line_color=VERDE, line_dash="dash", annotation_text=f"objetivo {s['objetivo']}")
+            fig.update_layout(height=460, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10),
+                              title=f"{sym} · 5 min", xaxis=dict(type="category", nticks=12), legend=dict(orientation="h"))
+            st.plotly_chart(fig, width="stretch")
+        except Exception as e:
+            st.warning(f"No pude descargar las velas de 5 min de {sym}: {e}")
+        try:
+            dd = diario(sym).tail(180)
+            dd["x"] = pd.to_datetime(dd["t"])
+            fig2 = go.Figure(go.Candlestick(x=dd["x"], open=dd["o"], high=dd["h"], low=dd["l"], close=dd["c"], name=sym,
+                                            increasing_line_color=VERDE, decreasing_line_color=ROJO))
+            for k, col in (("sma20", ORO), ("sma50", "#5B8DEF"), ("sma200", GRIS)):
+                if k in dd:
+                    fig2.add_trace(go.Scatter(x=dd["x"], y=dd[k], name=k.upper(), line=dict(color=col, width=1.3)))
+            fig2.update_layout(height=380, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10),
+                               title=f"{sym} · diario (6 meses)", legend=dict(orientation="h"))
+            st.plotly_chart(fig2, width="stretch")
+        except Exception as e:
+            st.warning(f"No pude descargar el diario de {sym}: {e}")
+
+
+# ---------------------------------------------------------------- Analizar ticker
+@st.cache_data(ttl=300, show_spinner=False)
+def consulta_de(sym):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return consulta.analizar(sym)
+
+
+VEREDICTO_TXT = {"APROBADA": VERDE, "VETADA": ROJO, "SOLO PAPEL": ORO, "SIN ENTRADA HOY": GRIS}
+
+with tab_cons:
+    st.caption("Escribe cualquier ticker de EE. UU. Peter arma el plan técnico (CALL o PUT, entrada, stop, objetivo y contrato), "
+               "Warren revisa los fundamentales y Larry los controles de riesgo; luego la reunión y la conclusión. "
+               "Reglas fijas de la firma, sin noticias. Tarda 10–20 segundos.")
+    with st.form("form_consulta", border=False):
+        cf = st.columns([2, 1, 3])
+        sym_in = cf[0].text_input("Ticker", placeholder="TSLA", label_visibility="collapsed")
+        pedir = cf[1].form_submit_button("Analizar", type="primary", width="stretch")
+    if pedir and sym_in.strip():
+        with st.spinner(f"La mesa analiza {sym_in.strip().upper()}…"):
+            d = consulta_de(sym_in.strip().upper())
+        st.session_state["consulta"] = d
+        if not d.get("error"):
+            consulta.guardar(d)
+
+    d = st.session_state.get("consulta")
+    if d and d.get("error"):
+        st.error(d["error"])
+    elif d:
+        pd_, ly, plan = d["peter"], d["larry"], d["plan"]
+        m = st.columns(4)
+        m[0].metric(f"{d['ticker']} · precio", pd_["precio"])
+        m[1].metric("Tendencia diaria", pd_["tendencia"].capitalize(), f"ADX {pd_['adx']}", delta_color="off")
+        m[2].metric("Lado preferido de Peter", d["lado"].upper(), "activo" if ly["activa"] else "condicional", delta_color="off")
+        col = VEREDICTO_TXT.get(ly["veredicto"], GRIS)
+        m[3].markdown(f"<div style='font-size:.875rem'>Veredicto de Larry</div>"
+                      f"<div style='font-size:1.3rem;font-weight:700;line-height:1.3;color:{col}'>{ly['veredicto']}</div>"
+                      + ("" if ly["activa"] else f"<div style='font-size:.8rem;color:{GRIS}'>si se activa: {ly['si_se_activa']}</div>"),
+                      unsafe_allow_html=True)
+        try:
+            dd = diario(d["ticker"]).tail(180).copy()
+            dd["x"] = pd.to_datetime(dd["t"])
+            fig = go.Figure(go.Candlestick(x=dd["x"], open=dd["o"], high=dd["h"], low=dd["l"], close=dd["c"], name=d["ticker"],
+                                           increasing_line_color=VERDE, decreasing_line_color=ROJO))
+            for k, c_ in (("sma20", ORO), ("sma50", "#5B8DEF"), ("sma200", GRIS)):
+                if k in dd:
+                    fig.add_trace(go.Scatter(x=dd["x"], y=dd[k], name=k.upper(), line=dict(color=c_, width=1.2)))
+            if plan:
+                fig.add_hline(y=plan["entrada"], line_color=ORO, annotation_text=f"entrada {d['lado'].upper()} {plan['entrada']}")
+                fig.add_hline(y=plan["stop"], line_color=ROJO, line_dash="dash", annotation_text=f"stop {plan['stop']}")
+                fig.add_hline(y=plan["objetivo"], line_color=VERDE, line_dash="dash", annotation_text=f"objetivo {plan['objetivo']}")
+            fig.update_layout(height=420, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10),
+                              title=f"{d['ticker']} · diario (6 meses) con el plan de Peter", legend=dict(orientation="h"))
+            st.plotly_chart(fig, width="stretch")
+        except Exception as e:  # noqa
+            st.warning(f"No pude dibujar el gráfico diario: {e}")
+        md = d["markdown"]
+        cuerpo_md = md.split("\n", 1)[1] if md.startswith("# ") else md  # sin el título: ya está arriba
+        st.markdown(cuerpo_md.replace("\n## ", "\n#### "))
+        st.download_button("Descargar reporte (.md)", md, file_name=f"VETA_{d['ticker']}_{d['fecha'][:10]}.md", mime="text/markdown")
+
+    prev = sorted((f for f in os.listdir(consulta.CONSULTAS) if f.endswith(".md")), reverse=True) if os.path.isdir(consulta.CONSULTAS) else []
+    if prev:
+        with st.expander(f"Consultas anteriores ({len(prev)})"):
+            sel = st.selectbox("Consulta", prev, format_func=lambda f: f[:-3].replace("_", " · ", 1).replace("_", " "))
+            with open(os.path.join(consulta.CONSULTAS, sel), encoding="utf-8") as fh:
+                st.markdown(fh.read())
+
+
+# ---------------------------------------------------------------- Flujo inusual
+with tab_flujo:
+    if not universo:
+        st.info("Elige al menos un ticker.")
+    else:
+        c = st.columns([1.3, 1, 1.2, 0.8, 1.3])
+        dias = c[0].slider("Días al vencimiento", 0, 90, (7, 45),
+                           help="Por defecto 7–45: deja fuera los 0DTE/semanales; VETA compra a 14–45 días.")
+        vol_oi = c[1].select_slider("Volumen / OI mínimo", [0.5, 1.0, 1.5, 2.0, 3.0, 5.0], value=1.0,
+                                    help="Volumen del día sobre open interest. ≥ 1 sugiere posiciones nuevas.")
+        prima_min = c[2].select_slider("Prima mínima (US$)", [10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
+                                       value=50_000, format_func=lambda v: f"{v / 1000:,.0f} mil")
+        vol_min = c[3].number_input("Volumen mínimo", 10, 10_000, 100, step=50)
+        dist = c[4].slider("Distancia al precio (%)", -50, 50, (-10, 25),
+                           help="% fuera del dinero (negativo = dentro). Muy dentro del dinero suele ser arbitraje, no apuesta.")
+        crit = dict(vol_min=vol_min, vol_oi_min=vol_oi, prima_min=prima_min, dist_min=dist[0], dist_max=dist[1])
+
+        with st.spinner("Leyendo las cadenas de opciones…"):
+            datos = flujo_de(tuple(universo), dias[1], dias[0])
+        ok = [r for r in datos if not r.get("error")]
+        for r in datos:
+            if r.get("error"):
+                st.warning(f"{r['ticker']}: no pude leer la cadena de opciones ({r['error'][:80]})")
+        res = [flujo.resumen(r, **crit) for r in ok]
+        inus = sorted((f for r in ok for f in r["filas"] if flujo.es_inusual(f, **crit)), key=lambda f: -f["prima_usd"])
+
+        pc = sum(s["prima_inusual_CALL"] for s in res)
+        pp = sum(s["prima_inusual_PUT"] for s in res)
+        m = st.columns(4)
+        m[0].metric("Contratos inusuales", len(inus))
+        m[1].metric("Prima inusual en CALL", f"US$ {pc / 1e6:,.1f} M")
+        m[2].metric("Prima inusual en PUT", f"US$ {pp / 1e6:,.1f} M")
+        if inus:
+            t0 = inus[0]
+            m[3].metric("Mayor apuesta", f"{t0['ticker']} {t0['tipo']} {t0['strike']:g}",
+                        f"US$ {t0['prima_usd'] / 1e6:,.1f} M · {t0['vencimiento'][5:]} · {t0['lado']}", delta_color="off")
+
+        def senal_10(sym):
+            s = (analizar(sym) or {}).get("senal")
+            return f"{s['setup']} · {s['estado'].split(' ')[0]}" if s else "—"
+
+        filas = [{"Ticker": s["ticker"], "Precio": s["precio"], "Señal 10:00": senal_10(s["ticker"]),
+                  "Sesgo del flujo": s["sesgo"], "Put/Call (vol.)": s["put_call"],
+                  "Inusuales CALL": s["inusuales_CALL"], "Prima inusual CALL": s["prima_inusual_CALL"],
+                  "Inusuales PUT": s["inusuales_PUT"], "Prima inusual PUT": s["prima_inusual_PUT"],
+                  "Vol. CALL": s["vol_CALL"], "Vol. PUT": s["vol_PUT"]} for s in res]
+        if filas:
+            def color_sesgo(v):
+                v = str(v)
+                return (f"color:{VERDE};font-weight:600" if v.startswith("alcista") else
+                        f"color:{ROJO};font-weight:600" if v.startswith("bajista") else "")
+            dfr = pd.DataFrame(filas)
+            st.dataframe(dfr.style.map(color_sesgo, subset=["Sesgo del flujo"]), hide_index=True, width="stretch",
+                         column_config={**{k: st.column_config.NumberColumn(format="compact")
+                                           for k in ("Prima inusual CALL", "Prima inusual PUT", "Vol. CALL", "Vol. PUT")},
+                                        "Precio": st.column_config.NumberColumn(format="%.2f"),
+                                        "Put/Call (vol.)": st.column_config.NumberColumn(format="%.2f")})
+
+            fig = go.Figure()
+            fig.add_bar(x=dfr["Ticker"], y=dfr["Prima inusual CALL"], name="CALL", marker_color=VERDE)
+            fig.add_bar(x=dfr["Ticker"], y=dfr["Prima inusual PUT"], name="PUT", marker_color=ROJO)
+            fig.update_layout(barmode="group", height=300, margin=dict(l=10, r=10, t=30, b=10),
+                              title="Prima inusual negociada hoy (US$)", legend=dict(orientation="h"))
+            st.plotly_chart(fig, width="stretch")
+
+        st.subheader("Contratos inusuales")
+        ver = st.selectbox("Ticker", ["Todos"] + [s["ticker"] for s in res], key="flujo_ticker")
+        lst = [f for f in inus if ver == "Todos" or f["ticker"] == ver]
+        if not lst:
+            st.info("Ningún contrato cumple los filtros. Prueba bajar la prima mínima o el volumen / OI.")
+        else:
+            dfi = pd.DataFrame(lst)[["ticker", "tipo", "strike", "vencimiento", "dte", "volumen", "oi", "vol_oi",
+                                     "prima_usd", "lado", "ultimo", "bid", "ask", "iv_pct", "fuera_del_dinero_pct", "ultimo_negocio"]]
+            dfi.columns = ["Ticker", "Tipo", "Strike", "Vence", "Días", "Volumen", "OI", "Vol/OI", "Prima US$", "Lado",
+                           "Último", "Bid", "Ask", "IV %", "Fuera del dinero %", "Último negocio (UTC)"]
+
+            def color_tipo(v):
+                return f"color:{VERDE};font-weight:600" if v == "CALL" else (f"color:{ROJO};font-weight:600" if v == "PUT" else "")
+            st.dataframe(dfi.style.map(color_tipo, subset=["Tipo"]), hide_index=True, width="stretch", height=420,
+                         column_config={"Prima US$": st.column_config.NumberColumn(format="compact"),
+                                        "Strike": st.column_config.NumberColumn(format="%.2f"),
+                                        **{k: st.column_config.NumberColumn(format="%.2f") for k in ("Último", "Bid", "Ask")}})
+        st.caption("Fuente: cadenas de opciones de Yahoo (gratis, ~15 min de retraso). Es el volumen ACUMULADO del día, no operación "
+                   "por operación como Unusual Whales. El lado (al ask = compra probable, al bid = venta probable) se deduce del último "
+                   "precio, no de la cinta. Un PUT comprado puede ser cobertura de acciones, no una apuesta bajista. El OI es del cierre "
+                   "anterior. El sesgo compara la prima inusual comprada (al ask o cerca) en CALL frente a PUT: es contexto para la "
+                   "regla de las 10:00, no una señal por sí solo.")
 
 
 # ---------------------------------------------------------------- Posiciones
@@ -468,3 +474,177 @@ with tab_rend:
                      f"retorno prom. {r.get('ret_prom_pct')} % · sin las 2 mejores: {r.get('ret_prom_sin_2_mejores_pct')} %")
     st.caption(f"Actualizado {datetime.now():%H:%M:%S}. Las metas de la firma: retorno promedio ≥ {meta:.0f} % por operación, "
                "profit factor ≥ 1.5 y promedio positivo aun quitando la mejor operación.")
+
+
+# ---------------------------------------------------------------- Reportes
+DOC_REPORTES = "https://claude.ai/artifact/SoTqqcX7CojAqMZdxMkuGK"
+ARCH_REPORTES = os.path.join(STATE, "reportes.md")
+VEREDICTO_COLOR = {"APROBADA": VERDE, "VETADA": ROJO, "SOLO PAPEL": ORO}
+
+
+def leer_reportes():
+    try:
+        with open(ARCH_REPORTES, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
+def partir_reportes(md):
+    """'## Día' → días; '### HH:MM · tarea' → reportes dentro del día. Lo anterior al primer '##' se ignora."""
+    dias, dia, rep = [], None, None
+    for linea in md.splitlines():
+        if linea.startswith("## "):
+            dia = {"titulo": linea[3:].strip(), "reportes": []}; dias.append(dia); rep = None
+        elif linea.startswith("### ") and dia is not None:
+            rep = {"titulo": linea[4:].strip(), "lineas": []}; dia["reportes"].append(rep)
+        elif rep is not None:
+            rep["lineas"].append(linea)
+    return dias
+
+
+def cuerpo(rep):
+    """Texto del reporte; los '####' internos pasan a negrita para que no compitan con el título del expander."""
+    return "\n".join(f"**{l[5:].strip()}**" if l.startswith("#### ") else l for l in rep["lineas"])
+
+
+def es_de_hoy(fecha):
+    return str(fecha or "")[:10] == str(now_ny().date())
+
+
+def encabezado(nombre, rol, d):
+    f = str(d.get("fecha") or "")[:16]
+    st.markdown(f"#### {nombre} · {rol}")
+    if not es_de_hoy(f):
+        st.warning(f"Datos del {f or '—'}, no de hoy. Usa los botones de arriba para actualizarlos.")
+    else:
+        st.caption(f"Corrida: {f} (Nueva York)")
+
+
+def correr(pasos):
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    with st.status("La mesa está trabajando…", expanded=True) as stt:
+        for nombre, args in pasos:
+            st.write(f"{nombre}…")
+            p = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=900)
+            if p.returncode != 0:
+                stt.update(label=f"{nombre} falló", state="error")
+                st.code((p.stderr or p.stdout or "")[-2000:])
+                return
+        stt.update(label="Listo", state="complete", expanded=False)
+    st.cache_data.clear()
+
+
+def tabla_larry(d):
+    for g in d.get("observaciones_generales", []):
+        st.warning(g)
+    ideas = d.get("ideas", [])
+    if not ideas:
+        st.info("Larry no tiene ideas que juzgar en esta corrida.")
+        return
+    filas = [{"Ticker": i["ticker"], "Veredicto": i["veredicto"], "Setup": i.get("setup", "—"), "Contrato": i.get("contrato") or "—",
+              "Vetos": " · ".join(i.get("vetos", [])), "Solo papel por": " · ".join(i.get("solo_papel_por", [])),
+              "Observaciones": " · ".join(i.get("observaciones", []) + i.get("motivos", []) + i.get("fundamental", []))}
+             for i in ideas]
+    st.dataframe(pd.DataFrame(filas).style.map(
+        lambda v: f"color:{VEREDICTO_COLOR[v]};font-weight:600" if v in VEREDICTO_COLOR else "", subset=["Veredicto"]),
+        hide_index=True, width="stretch")
+
+
+with tab_rep:
+    sub_esc, sub_dat = st.tabs(["Reportes escritos", "Datos de los analistas"])
+
+    with sub_esc:
+        md = leer_reportes()
+        with st.expander("Actualizar reportes", expanded=not md):
+            st.markdown(f"Los reportes de la mesa se publican en el documento [VETA – Reportes]({DOC_REPORTES}). "
+                        "Ábrelo, expórtalo como Markdown (o selecciona todo y copia) y súbelo o pégalo aquí. "
+                        "Queda guardado en `state/reportes.md` de esta carpeta.")
+            arch = st.file_uploader("Archivo .md", type=["md", "txt"], label_visibility="collapsed")
+            pegado = st.text_area("O pega el texto", height=120)
+            if st.button("Guardar reportes"):
+                nuevo = arch.getvalue().decode("utf-8", errors="replace") if arch else pegado
+                if nuevo.strip():
+                    with open(ARCH_REPORTES, "w", encoding="utf-8") as f:
+                        f.write(nuevo)
+                    st.success(f"Guardado: {len(partir_reportes(nuevo))} días de reportes.")
+                    md = nuevo
+                else:
+                    st.error("No hay texto para guardar.")
+        if md:
+            dias_rep = partir_reportes(md)
+            if not dias_rep:
+                st.info("No encontré títulos de día (líneas que empiezan con '## '). Muestro el texto tal cual.")
+                st.markdown(md)
+            else:
+                c = st.columns([1, 2])
+                dia_sel = c[0].selectbox("Día", [d["titulo"] for d in dias_rep])
+                buscar = c[1].text_input("Buscar en todos los reportes", placeholder="NVDA, VETADA, Milton…")
+                if buscar.strip():
+                    q = buscar.strip().lower()
+                    hits = [(d["titulo"], r) for d in dias_rep for r in d["reportes"]
+                            if q in r["titulo"].lower() or q in "\n".join(r["lineas"]).lower()]
+                    st.caption(f"{len(hits)} reportes mencionan «{buscar.strip()}».")
+                    for i, (dt, r) in enumerate(hits):
+                        with st.expander(f"{dt} · {r['titulo']}", expanded=i == 0):
+                            st.markdown(cuerpo(r))
+                else:
+                    d = next(d for d in dias_rep if d["titulo"] == dia_sel)
+                    for i, r in enumerate(d["reportes"]):
+                        with st.expander(r["titulo"], expanded=i == 0):
+                            st.markdown(cuerpo(r))
+
+    with sub_dat:
+        st.caption("Lo que calculan los scripts de Warren, Peter y Larry en esta computadora (los mismos de mesa.sh). "
+                   "Tarda 1–3 minutos. No abre ni cierra posiciones del libro.")
+        b = st.columns(2)
+        if b[0].button("Correr pre-mercado: Warren · Peter · Larry", width="stretch"):
+            correr([("Warren revisa los fundamentales", ["warren.py", "--lista"]),
+                    ("Peter busca señales diarias", ["peter.py"]),
+                    ("Larry revisa el trabajo", ["larry.py"])])
+        if b[1].button("Correr decisión 10:00: rango de apertura · Larry", width="stretch"):
+            correr([("Peter mide el rango de apertura", ["orb.py"]),
+                    ("Larry juzga las rupturas", ["larry.py", "--peter", "orb.json", "--out", "larry_orb.json"])])
+
+        lo, lp = load("larry_orb.json"), load("larry.json")
+        if lo:
+            encabezado("Larry", "veredictos de la decisión de las 10:00", lo)
+            tabla_larry(lo)
+        if lp:
+            encabezado("Larry", "veredictos del pre-mercado", lp)
+            tabla_larry(lp)
+
+        pj = load("peter.json")
+        if pj:
+            encabezado("Peter", "análisis técnico diario", pj)
+            fp = []
+            for r in pj.get("analisis", []):
+                if r.get("error"):
+                    fp.append({"Ticker": r["ticker"], "Qué esperar": f"error: {r['error'][:80]}"}); continue
+                s = r.get("senal") or {}
+                o = s.get("opcion") or {}
+                fp.append({"Ticker": r["ticker"], "Precio": r.get("precio"), "Tendencia": r.get("tendencia"),
+                           "ADX": r.get("adx"), "RSI": r.get("rsi"), "SMA20": r.get("sma20"), "SMA50": r.get("sma50"),
+                           "SMA200": r.get("sma200"), "Máx. 20d": r.get("max_20d"), "Mín. 20d": r.get("min_20d"),
+                           "Señal": f"{s['setup']} · {s['estado'].split(' ')[0]}" if s else "—",
+                           "Entrada": s.get("entrada"), "Stop": s.get("stop"), "Objetivo": s.get("objetivo"),
+                           "Contrato": o.get("contrato") or o.get("error"),
+                           "Qué esperar": r.get("que_esperar", "")})
+            st.dataframe(pd.DataFrame(fp), hide_index=True, width="stretch")
+
+        w = load("warren.json")
+        if w:
+            encabezado("Warren", "contexto fundamental", w)
+            fw = [{"Ticker": r["ticker"], "Empresa": r.get("empresa"), "Tipo": r.get("tipo"), "Precio": r.get("precio"),
+                   "Mín. 52s": r.get("min_52s"), "Máx. 52s": r.get("max_52s"), "Resultados": r.get("earnings"),
+                   "P/E": r.get("pe"), "ROCE %": r.get("roce_pct"), "EPS TTM": r.get("eps_ttm"),
+                   "Crec. EPS %": r.get("crec_eps_ytd_pct"), "Datos hasta": r.get("datos_hasta"),
+                   "Prima CALL Δ0.5": r.get("prima_call_delta05"), "Nota": r.get("nota") or r.get("error")}
+                  for r in w.get("lista", [])]
+            st.dataframe(pd.DataFrame(fw).dropna(axis=1, how="all"), hide_index=True, width="stretch")
+
+        if not any((lo, lp, pj, w)):
+            st.info("Todavía no hay datos de los analistas en esta computadora. Usa los botones de arriba.")
+        st.caption("Milton no aparece aquí: se le consulta en el chat antes de cada operación real. "
+                   "No es asesoría financiera registrada.")
