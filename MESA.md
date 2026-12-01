@@ -140,6 +140,13 @@ contratos decididos · **sábado 10:37 revisión semanal** · reunión de búsqu
    días), noticias, eventos del día (resultados, Fed, datos), y el **sesgo del día** (buscar CALL / buscar PUT / no operar) con el porqué.
    Posiciones abiertas del libro y cómo van. Nada se compra antes de las 10:00.
 
+**Muros de gamma (los da Carlos desde Unusual Whales):** el documento de estado tiene una sección "Muros de gamma" que Carlos
+edita a mano (una línea por ticker: fecha, call wall, put wall, gamma flip, otros niveles). Al cargar la memoria, léela también;
+usa solo las líneas con la fecha de hoy y **nunca borres ni reescribas esa sección** al guardar (solo se reemplaza el bloque JSON).
+Uso: en la decisión y el seguimiento, compara el objetivo y el stop de cada idea con esos niveles (un CALL con objetivo más allá del
+call wall o un PUT más allá del put wall tiene el camino bloqueado; bajo el gamma flip los movimientos se aceleran). Larry recuerda
+que son estimaciones de posicionamiento de dealers y que la evidencia de 59 sesiones no los usa: informan objetivos, no la dirección.
+
 ### 2. Decisión del día (10:03)
 1. `./mesa.sh decision`: Peter mide el **rango de apertura 9:30–10:00** de cada ticker y busca la ruptura (CALL arriba del rango y del
    VWAP, PUT abajo), con la misma regla probada en las **59 sesiones anteriores** (evidencia por ticker y lado: n, % objetivo primero,
