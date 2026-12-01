@@ -130,7 +130,7 @@ def options_check(sym, px):
         return None
 
 
-def lista(tickers):
+def lista(tickers, guardar=True):
     """Modo lista fija: contexto fundamental de cada ticker, sin filtrar a nadie (los ETF no tienen fundamentales)."""
     from common import next_earnings
     tick = {}
@@ -166,9 +166,11 @@ def lista(tickers):
             r["error"] = f"{type(e).__name__}: {e}"
         out.append(r)
     res = {"fecha": str(now_ny().date()), "modo": "lista", "lista": out}
-    save("warren.json", res)
-    for r in out:
-        print(r)
+    if guardar:
+        save("warren.json", res)
+        for r in out:
+            print(r)
+    return out
 
 
 def main():
