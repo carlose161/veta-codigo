@@ -92,15 +92,19 @@ def main():
             ind = indicators(bars)
             i = completed_index(bars)
             spot = meta.get("regularMarketPrice") or bars[-1]["c"]
-            sig = signal(bars, ind, i)
+            corto = i < 200 or ind["sma50"][i] is None  # historial corto (p. ej. una salida a bolsa reciente)
+            sig = None if corto else signal(bars, ind, i)
             hi52 = max(b["h"] for b in bars[-252:]); lo52 = min(b["l"] for b in bars[-252:])
+            r_ = lambda x, n=2: round(x, n) if x is not None else None
+            ini = max(0, i - 19)
             row = {"ticker": sym, "precio": round(spot, 2), "vela_analizada": bars[i]["t"],
-                   "tendencia": trend(ind, i), "sma20": round(ind["sma20"][i], 2), "sma50": round(ind["sma50"][i], 2),
-                   "sma200": round(ind["sma200"][i], 2) if ind["sma200"][i] else None,
-                   "rsi": round(ind["rsi"][i], 1), "adx": round(ind["adx"][i] or 0, 1), "atr": round(ind["atr"][i], 2),
+                   "tendencia": "SIN DATOS" if corto else trend(ind, i), "sma20": r_(ind["sma20"][i]), "sma50": r_(ind["sma50"][i]),
+                   "sma200": r_(ind["sma200"][i]),
+                   "rsi": r_(ind["rsi"][i], 1), "adx": round(ind["adx"][i] or 0, 1), "atr": r_(ind["atr"][i]),
                    "macd_sobre_senal": (ind["macd"][i] or 0) > (ind["macd_sig"][i] or 0),
                    "hv20_pct": round((ind["hv20"][i] or 0) * 100, 1), "max_52s": round(hi52, 2), "min_52s": round(lo52, 2),
-                   "max_20d": round(max(b["h"] for b in bars[i - 19:i + 1]), 2), "min_20d": round(min(b["l"] for b in bars[i - 19:i + 1]), 2)}
+                   "max_20d": round(max(b["h"] for b in bars[ini:i + 1]), 2), "min_20d": round(min(b["l"] for b in bars[ini:i + 1]), 2),
+                   "sesiones_historial": len(bars)}
             if sig:
                 earn = next_earnings(ys)
                 sig["opcion"] = pick_option(ys, sig, spot, earn, capital)
@@ -118,7 +122,8 @@ def main():
                 row["senal"] = sig
             else:
                 row["senal"] = None
-                row["que_esperar"] = watch_note(bars, ind, i)
+                row["que_esperar"] = (f"Historial de solo {len(bars)} sesiones: sin tendencia diaria ni señales de Peter "
+                                      "(necesitan ~200). Usar solo la regla de las 10:00 con cautela.") if corto else watch_note(bars, ind, i)
             out.append(row)
         except Exception as e:
             out.append({"ticker": sym, "error": f"{type(e).__name__}: {e}"})
@@ -135,7 +140,7 @@ def main():
             print(f"{r['ticker']:6} {s['setup']:14} {s['estado'][:9]} entrada {s['entrada']} stop {s['stop']} obj {s['objetivo']} | "
                   + (f"{o.get('contrato')} ask {o.get('ask')} Δ{o.get('delta')} IV {o.get('iv_pct')}% esc +{o.get('escenario_objetivo_pct')}%/{o.get('escenario_stop_pct')}% x{o.get('contratos_sugeridos')} earn {o.get('earnings')}" if "contrato" in o else o.get("error")))
         else:
-            print(f"{r['ticker']:6} {r['tendencia']:8} ADX {r['adx']:4} RSI {r['rsi']:4} — {r['que_esperar']}")
+            print(f"{r['ticker']:6} {r['tendencia']:8} ADX {r['adx']:4} RSI {str(r['rsi']):4} — {r['que_esperar']}")
 
 
 if __name__ == "__main__":

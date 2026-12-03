@@ -10,7 +10,7 @@ Estado en state/libro.json. Nunca envía órdenes a ningún broker.
 """
 import argparse, json, re, sys
 from datetime import datetime, timezone, timedelta
-from common import option_chain, daily_bars, save, load, now_ny, next_earnings
+from common import option_chain, daily_bars, save, load, now_ny, next_earnings, get_json
 from strategy import P, estado_setup
 from backtest import stats, diagnose, COMM
 
@@ -62,7 +62,18 @@ def open_from_peter(b, ticker, real=False, prima=None, contratos=None, force=Fal
         o = s["opcion_economica"]
     if "contrato" not in o:
         raise SystemExit(f"{ticker}: sin contrato válido ({o.get('error')})")
-    if any(p["contrato"] == o["contrato"] and p["tipo_cuenta"] == ("REAL" if real else "PAPEL") for p in b["abiertas"]):
+    cuenta_ = "REAL" if real else "PAPEL"
+    fecha_sig = s.get("fecha") or row.get("vela_analizada") or ""
+    sid = f"{ticker}|{s['setup']}|{fecha_sig}"
+    if any(p["tipo_cuenta"] == cuenta_ and (p["contrato"] == o["contrato"] or (p["ticker"] == ticker and p["tipo"] == s["tipo"]))
+           for p in b["abiertas"]):
+        return None  # ya hay una posición abierta en ese ticker y esa dirección
+    # una señal abre como máximo una posición de papel, aunque la anterior ya se haya cerrado
+    # (las posiciones viejas sin senal_id se reconocen por ticker + setup + fecha de la fuente)
+    if not force and any(p["tipo_cuenta"] == cuenta_ and (p.get("senal_id") == sid or (
+            not p.get("senal_id") and p["ticker"] == ticker and p.get("setup") == s["setup"]
+            and fecha_sig and str(p.get("fuente", "")).endswith(fecha_sig)))
+            for p in b["abiertas"] + b["cerradas"]):
         return None
     q = quote_contract(o["contrato"]) or {}
     if not prima:
@@ -82,7 +93,8 @@ def open_from_peter(b, ticker, real=False, prima=None, contratos=None, force=Fal
     return new_pos(b, tipo_cuenta="REAL" if real else "PAPEL", ticker=ticker, contrato=o["contrato"], setup=s["setup"],
                    estado_setup=s.get("estado_setup"), tipo=s["tipo"], entrada_sub=s["entrada"], stop_sub=s["stop"],
                    stop_inicial=s["stop"], objetivo_sub=s["objetivo"], prima_entrada=px, contratos=n,
-                   earnings=o.get("earnings"), fuente=("Radar " if archivo != "peter.json" else "Peter ") + row.get("vela_analizada", ""))
+                   earnings=o.get("earnings"), senal_id=sid,
+                   fuente=("Radar " if archivo == "peter_radar.json" else "ORB " if archivo == "orb.json" else "Peter ") + fecha_sig)
 
 
 def close(b, p, prima, motivo):
@@ -92,6 +104,30 @@ def close(b, p, prima, motivo):
               "pnl": round((prima - p["prima_entrada"]) * 100 * p["contratos"] - 2 * COMM * p["contratos"], 2)})
     b["cerradas"].append(p)
     ev(b, f"CIERRE {p['tipo_cuenta']} #{p['id']} {p['contrato']} @ {prima} ({p['ret_pct']:+}%) — {motivo}")
+
+
+def _velas5(ticker):
+    """Velas de 5 min del último mes (hora de Nueva York) para medir stops y objetivos desde la entrada."""
+    sym = ticker.replace(".", "-")
+    d = get_json(f"https://query2.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=5m")["chart"]["result"][0]
+    q = d["indicators"]["quote"][0]; out = []
+    for i, ts in enumerate(d.get("timestamp") or []):
+        if q["high"][i] is None or q["low"][i] is None:
+            continue
+        out.append((datetime.fromtimestamp(ts, timezone.utc), q["high"][i], q["low"][i]))
+    return out
+
+
+def _extremos(velas, desde_iso):
+    """Máximo y mínimo de las velas que EMPIEZAN después del momento indicado (sin contar el rango previo a la entrada)."""
+    try:
+        desde = datetime.fromisoformat(desde_iso)
+    except Exception:
+        return None, None
+    sel = [(h, l) for t, h, l in velas if t >= desde]
+    if not sel:
+        return None, None
+    return max(h for h, _ in sel), min(l for _, l in sel)
 
 
 def review(b):
@@ -105,7 +141,18 @@ def review(b):
         if not q:
             alerts.append(f"#{p['id']} {p['contrato']}: contrato no encontrado en la cadena"); continue
         spot = meta.get("regularMarketPrice") or bars[-1]["c"]
-        hi, lo = bars[-1]["h"], bars[-1]["l"]
+        # stop: desde la entrada (o desde que se movió a breakeven); objetivo: desde la entrada.
+        # Antes se usaba el máximo/mínimo de todo el día, que incluye el rango previo a la entrada.
+        try:
+            velas = _velas5(p["ticker"])
+            hi, lo = _extremos(velas, p.get("stop_desde") or p.get("abierta"))
+            hi_o, lo_o = _extremos(velas, p.get("abierta"))
+        except Exception:
+            hi = lo = hi_o = lo_o = None
+        if hi is None:
+            hi = lo = spot
+        if hi_o is None:
+            hi_o = lo_o = spot
         bid = q["bid"] or q["last"]
         r = bid / p["prima_entrada"] - 1 if p["prima_entrada"] else 0
         if p["ultima_sesion"] != bars[-1]["t"]:
@@ -116,7 +163,7 @@ def review(b):
         call = p["tipo"] == "call"
         if (call and lo <= p["stop_sub"]) or (not call and hi >= p["stop_sub"]):
             motivo = "breakeven" if p["breakeven"] else "stop subyacente"
-        elif (call and hi >= p["objetivo_sub"]) or (not call and lo <= p["objetivo_sub"]):
+        elif (call and hi_o >= p["objetivo_sub"]) or (not call and lo_o <= p["objetivo_sub"]):
             motivo = "objetivo"
         elif r <= P["opt_stop"]:
             motivo = "stop prima −50 %"
@@ -125,7 +172,7 @@ def review(b):
         elif p["sesiones"] > P["max_days"] or dte <= P["min_dte_exit"]:
             motivo = "tiempo"
         if r >= P["be_trigger"] and not p["breakeven"]:
-            p["breakeven"] = True; p["stop_sub"] = p["entrada_sub"]
+            p["breakeven"] = True; p["stop_sub"] = p["entrada_sub"]; p["stop_desde"] = n.isoformat(timespec="minutes")
             alerts.append(f"#{p['id']} {p['contrato']} +{r*100:.0f}%: stop movido a breakeven ({p['entrada_sub']})")
         p["ultimo"] = {"t": n.isoformat(timespec="minutes"), "spot": spot, "bid": bid, "ret_pct": round(r * 100, 1), "dte": dte}
         if motivo:
