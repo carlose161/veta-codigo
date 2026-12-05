@@ -149,13 +149,22 @@ Uso: en la decisión y el seguimiento, compara el objetivo y el stop de cada ide
 call wall o un PUT más allá del put wall tiene el camino bloqueado; bajo el gamma flip los movimientos se aceleran). Larry recuerda
 que son estimaciones de posicionamiento de dealers y que la evidencia de 59 sesiones no los usa: informan objetivos, no la dirección.
 
+**Fases 1 y 2 (decisión de Carlos, 5 dic 2026).**
+- *Simetría CALL/PUT:* ningún setup es APTO por defecto; la revisión semanal lo recalcula con la misma regla para los cuatro
+  (`python3 strategy.py estados`). La Time Machine propia (`simulador.py`) simula CALL y PUT igual que el plugin simula los CALL
+  (10,000 réplicas, semilla 19; coincide con el plugin en el caso BNO del 1 dic: 4.3 / 59.4 / 36.3 % frente a 4.8 / 58.9 / 36.3 %).
+  Para cada idea activada, Peter presenta su simulación, sea CALL o PUT; para los CALL, además, el plugin.
+- *Volumen (SOLO INFORMATIVO):* `volumen.py hoy` da VWAP y bandas, z respecto al VWAP, RVOL a la misma hora, y el Volume
+  Profile (POC, VAH, VAL) de ayer y de 5 días. Se muestra en los reportes como contexto, **sin cambiar ninguna decisión**.
+  `volumen.py backtest` (revisión semanal) mide si algún filtro mejora la regla de las 10:00; lo que cuenta es la columna
+  **fuera de muestra (desde el 7 dic)**. Un filtro pasa a decidir solo si Carlos lo aprueba después de esa prueba.
+
 ### 2. Decisión del día (10:03)
 1. `./mesa.sh decision`: Peter mide el **rango de apertura 9:30–10:00** de cada ticker y busca la ruptura (CALL arriba del rango y del
    VWAP, PUT abajo), con la misma regla probada en las **59 sesiones anteriores** (evidencia por ticker y lado: n, % objetivo primero,
    % stop primero, R promedio). Larry juzga cada idea, y el libro abre en papel las que se activaron y no fueron vetadas.
-2. **Contraste con el plugin:** para cada CALL activado, correr `trader-entry`, `trader-exit` y la **Time Machine** (`trader-timemachine`,
-   10,000 réplicas) con su entrada, stop y objetivo, y comparar con la evidencia de `orb.py`. El plugin solo trabaja en largo: para los PUT,
-   decirlo y usar la evidencia de `orb.py`.
+2. **Simulación igual para los dos lados:** `mesa.sh decision` ya corre `simulador.py --orb` (state/simulador.json) para cada idea
+   activada, CALL o PUT. Para los CALL, además, `trader-entry`, `trader-exit` y la Time Machine del plugin como contraste.
 3. **Decisiones:** APROBADA (setup APTO con evidencia; se presenta a Carlos para dinero real), SOLO PAPEL o VETADA. Por cada aprobada: contrato,
    prima, cantidad (tope de 10 % por operación y 30 % de exposición total), stop y objetivo en el subyacente, stop de −50 % de la prima,
    y salida por tiempo (5 sesiones) o antes de resultados. Carlos decide si compra; si compra, se lo dice a Milton para registrarlo como REAL.

@@ -41,8 +41,11 @@ except Exception:
 # Estado de cada setup según la evidencia (lo actualiza la revisión semanal tras cada backtest):
 #   APTO       = backtest positivo en la lista de Warren y en el universo amplio → se puede recomendar con dinero real
 #   SOLO PAPEL = sin evidencia suficiente o negativa → la mesa lo opera solo en el libro de papel
-ESTADO_SETUPS_DEFECTO = {"CALL-BREAKOUT": "APTO", "PUT-RUPTURA": "SOLO PAPEL",
+# Sin preferencia fija por ningún lado (decisión de Carlos, 5 dic 2026): todo empieza en SOLO PAPEL y la revisión
+# semanal lo recalcula con la MISMA regla para los 4 setups (actualizar_estados).
+ESTADO_SETUPS_DEFECTO = {"CALL-BREAKOUT": "SOLO PAPEL", "PUT-RUPTURA": "SOLO PAPEL",
                          "CALL-PULLBACK": "SOLO PAPEL", "PUT-REBOTE": "SOLO PAPEL"}
+REGLA_APTO = "APTO si en los dos backtests (universo de Carlos y universo amplio) tiene n ≥ 10 y retorno promedio > 0 %"
 
 
 def estado_setup(name):
@@ -126,3 +129,31 @@ def topes(estado=None):
     if estado == "APTO":
         return P.get("risk_pct_apto", P["risk_pct"]), P.get("prem_pct_apto", P["prem_pct"])
     return P["risk_pct"], P["prem_pct"]
+
+
+def actualizar_estados(n_min=10):
+    """Recalcula APTO / SOLO PAPEL de los 4 setups con la misma regla para CALL y PUT y lo guarda en config."""
+    from common import load, save, now_ny
+    bw = (load("backtest_warren.json") or {}).get("resultado", {}).get("por_setup", {})
+    ba = (load("backtest_amplio.json") or {}).get("resultado", {}).get("por_setup", {})
+    nuevo, filas = {}, []
+    for s in P["setups"]:
+        w, a = bw.get(s, {}), ba.get(s, {})
+        ok = all((x.get("n") or 0) >= n_min and (x.get("ret_prom_pct") or 0) > 0 for x in (w, a))
+        nuevo[s] = "APTO" if ok else "SOLO PAPEL"
+        filas.append(f"{s:14} lista n={w.get('n')} {w.get('ret_prom_pct')} % | amplio n={a.get('n')} {a.get('ret_prom_pct')} % → {nuevo[s]}")
+    cfg = load("config.json", {}) or {}
+    antes = cfg.get("estado_setups")
+    cfg["estado_setups"] = nuevo
+    cfg["estado_setups_regla"] = REGLA_APTO
+    cfg["estado_setups_fecha"] = now_ny().isoformat(timespec="minutes")
+    save("config.json", cfg)
+    print("Estados de setups (misma regla para CALL y PUT):")
+    print("\n".join(filas))
+    if antes != nuevo:
+        print(f"CAMBIO: antes {antes}")
+    return nuevo
+
+
+if __name__ == "__main__" and len(__import__("sys").argv) > 1 and __import__("sys").argv[1] == "estados":
+    actualizar_estados()

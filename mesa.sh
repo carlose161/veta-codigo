@@ -30,6 +30,10 @@ for r in orb.get("analisis", []):
         print(r["ticker"], (out.stdout or out.stderr).strip().splitlines()[-1] if (out.stdout or out.stderr).strip() else "")
 PY
     python3 libro.py rendimiento > /dev/null
+    # Fase 1: Time Machine propia, igual para CALL y PUT (state/simulador.json)
+    python3 simulador.py --orb || echo "SIMULADOR_FALLO"
+    # Fase 2: volumen, VWAP y Volume Profile — SOLO INFORMATIVO (state/volumen.json)
+    python3 volumen.py hoy > /dev/null || echo "VOLUMEN_FALLO"
     ;;
   radar)
     # uso: ./mesa.sh radar T1,T2,...  (tickers del escáner del plugin)
@@ -40,7 +44,7 @@ PY
     python3 peter.py > /dev/null 2>&1 || echo "PETER_FALLO"
     RAD=$(python3 estado.py radar); [ -n "$RAD" ] && { python3 peter.py --tickers "$RAD" --out peter_radar.json --origen Radar > /dev/null 2>&1 || echo "PETER_RADAR_FALLO"; }
     python3 libro.py revisar || echo "LIBRO_FALLO"
-    python3 -c "import json,sys;sys.exit(0 if json.load(open('state/config.json')).get('universo') else 1)" 2>/dev/null && { python3 orb.py > /dev/null 2>&1 || echo "ORB_FALLO"; }
+    python3 -c "import json,sys;sys.exit(0 if json.load(open('state/config.json')).get('universo') else 1)" 2>/dev/null && { python3 orb.py > /dev/null 2>&1 || echo "ORB_FALLO"; python3 simulador.py --orb > /dev/null 2>&1 || echo "SIMULADOR_FALLO"; }
     python3 monitor.py       || echo "MONITOR_FALLO"
     ;;
   semanal)
@@ -50,6 +54,10 @@ PY
     python3 backtest.py --universo amplio --optimizar > state/bt_amplio.txt 2>&1; cp state/backtest.json state/backtest_amplio.json
     python3 libro.py rendimiento > /dev/null
     python3 larry.py > /dev/null
+    # Fase 1: estado APTO / SOLO PAPEL recalculado con la misma regla para CALL y PUT
+    python3 strategy.py estados > state/estados.txt 2>&1 || echo "ESTADOS_FALLO"
+    # Fase 2: ¿mejoran los filtros de volumen la regla de las 10:00? (universo + muestra amplia, con prueba fuera de muestra)
+    python3 volumen.py backtest --tickers "$UNI,SPY,QQQ,AAPL,MSFT,AMZN,META,TSLA,AMD,BAC,INTC,SLV,XLF,TLT,MARA,SMCI,UBER,T,PFE,GDX,EEM,AVGO,TQQQ" > state/volumen_bt.txt 2>&1 || echo "VOLUMEN_FALLO"
     ;;
   *) echo "modo desconocido: $modo"; exit 1;;
 esac
