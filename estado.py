@@ -32,6 +32,28 @@ def _bt_back(b):
     return {"fecha": b.get("fecha"), "resultado": r}
 
 
+# Decisiones del dueño que cambian la configuración guardada en la memoria. Se aplican una sola vez al importar
+# (quedan anotadas en config["decisiones_aplicadas"]) y la próxima exportación las guarda en el documento.
+def _riesgo_escalonado(cfg):
+    cfg.setdefault("parametros", {}).update({"risk_pct": 0.025, "prem_pct": 0.05, "risk_pct_apto": 0.05, "prem_pct_apto": 0.10})
+    cfg["nota"] = ("capital en USD (CA$10,000 a 1.44). Decisión de Carlos 2026-11-30: hasta 30 % del capital invertido a la vez. "
+                   "Decisión de Carlos 2026-12-05 (riesgo escalonado): cada operación hasta 5 % de prima (~US$347), y hasta 10 % "
+                   "(~US$694) solo si el setup es APTO; stop de −50 % de la prima. Contratos con delta 0.35–0.60, nunca 0.25 "
+                   "('una moneda al aire'). Opciones de 14–45 días (ideal 21). Wealthsimple no cobra comisión en opciones; el spread sí cuesta.")
+
+
+DECISIONES = [("2026-12-05-riesgo-escalonado", _riesgo_escalonado)]
+
+
+def _aplicar_decisiones(cfg):
+    hechas = cfg.setdefault("decisiones_aplicadas", [])
+    nuevas = []
+    for clave, f in DECISIONES:
+        if clave not in hechas:
+            f(cfg); hechas.append(clave); nuevas.append(clave)
+    return nuevas
+
+
 def exportar():
     w = load("warren.json") or {}
     rad = load("peter_radar.json") or {}
@@ -51,6 +73,10 @@ def importar(path):
     txt = txt[txt.index("{"):txt.rindex("}") + 1]
     st = json.loads(txt)
     n = 0
+    if st.get("config") is not None:
+        nuevas = _aplicar_decisiones(st["config"])
+        if nuevas:
+            print("Decisiones del dueño aplicadas a la configuración:", ", ".join(nuevas))
     for key, fname in (("config", "config.json"), ("libro", "libro.json")):
         if st.get(key) is not None:
             save(fname, st[key]); n += 1

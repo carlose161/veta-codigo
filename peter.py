@@ -5,7 +5,7 @@ Uso: python3 peter.py [--tickers MU,ADBE] [--capital 10000]
 import argparse, math, sys, time
 from datetime import datetime, timezone, date, timedelta
 from common import daily_bars, indicators, option_chain, next_earnings, bs_price, bs_delta, save, load, now_ny, opt_quote
-from strategy import signal, trend, watch_note, P, estado_setup
+from strategy import signal, trend, watch_note, P, estado_setup, topes
 
 
 def completed_index(bars):
@@ -53,8 +53,9 @@ def pick_option(sym, sig, spot, earn, capital, target_delta=None):
     v_stp = bs_price(sig["stop"], K, T - cal / 2, iv, kind=sig["tipo"]) * exit_haircut
     v_stp = max(v_stp, ask * (1 + P["opt_stop"]))  # el stop de −50 % de la prima limita la pérdida
     risk_ct = ask * 100 * min(1 - v_stp / ask, -P["opt_stop"])
-    n_risk = math.floor(capital * P["risk_pct"] / max(risk_ct, 1e-9))
-    n_prem = math.floor(capital * P["prem_pct"] / (ask * 100))
+    r_pct, p_pct = topes(sig.get("estado_setup"))  # 5 % normal, hasta 10 % solo si el setup es APTO
+    n_risk = math.floor(capital * r_pct / max(risk_ct, 1e-9))
+    n_prem = math.floor(capital * p_pct / (ask * 100))
     n = max(0, min(n_risk, n_prem))
     exp_date = (now_ny().date() + timedelta(days=dte)).isoformat()
     earn_in_life = bool(earn and now_ny().date().isoformat() <= earn <= exp_date)
@@ -65,7 +66,7 @@ def pick_option(sym, sig, spot, earn, capital, target_delta=None):
             "prima_por_contrato": round(ask * 100, 2), "dias_estimados": hold,
             "escenario_objetivo_pct": round((v_tgt / ask - 1) * 100, 1),
             "escenario_stop_pct": round((v_stp / ask - 1) * 100, 1),
-            "contratos_sugeridos": n, "costo_total": round(n * ask * 100, 2),
+            "contratos_sugeridos": n, "tope_prima": round(capital * p_pct, 2), "costo_total": round(n * ask * 100, 2),
             "perdida_max_estimada": round(n * risk_ct, 2),
             "earnings": earn, "earnings_en_vida_opcion": earn_in_life, "earnings_dentro_del_plan": earn_in_hold,
             "precio_estimado": bool(o.get("_est")),
@@ -107,10 +108,11 @@ def main():
                    "sesiones_historial": len(bars)}
             if sig:
                 earn = next_earnings(ys)
+                sig["estado_setup"] = estado_setup(sig["setup"]) if a.origen == "Warren" else "SOLO PAPEL"  # antes de dimensionar
                 sig["opcion"] = pick_option(ys, sig, spot, earn, capital)
                 if sig["opcion"].get("contratos_sugeridos") == 0:
                     alt = pick_option(ys, sig, spot, earn, capital, target_delta=0.40)
-                    alt["nota"] = ("Con delta 0.60 la prima no cabe en el riesgo máximo (2 % del capital). "
+                    alt["nota"] = ("Con delta 0.60 la prima no cabe en el tope por operación (5 %, o 10 % si el setup es APTO). "
                                    "Alternativa delta 0.40: más barata pero más sensible al tiempo y a la volatilidad.")
                     sig["opcion_economica"] = alt
                 # ¿ya se disparó / invalidó hoy?

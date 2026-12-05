@@ -168,7 +168,8 @@ def pinta_hoy():
     c = st.columns(4)
     c[0].metric("Tickers", len(filas))
     c[1].metric("Rupturas activas", len(activas))
-    c[2].metric("Tope por operación", f"US$ {capital() * param('prem_pct'):,.0f}")
+    c[2].metric("Tope por operación", f"US$ {capital() * param('prem_pct'):,.0f}",
+                f"hasta US$ {capital() * param('prem_pct_apto'):,.0f} si es APTO", delta_color="off")
     c[3].metric("Tope de exposición", f"US$ {capital() * param('exposicion_max'):,.0f}")
     df = pd.DataFrame([fila(r) for r in filas])
 

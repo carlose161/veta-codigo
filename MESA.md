@@ -9,9 +9,11 @@ Idioma: español. Zona horaria de referencia: Nueva York (ET).
 ## La firma
 
 **VETA** es una firma pequeña de opciones que **solo compra CALL o PUT simples** (nunca vende opciones, nunca spreads, nunca margen).
-El capital (en USD), el broker y el tipo de cuenta están en la memoria privada (`config`). **Riesgo (decisión del dueño, 30 nov 2026):**
-hasta **30 % del capital invertido en opciones a la vez** (`exposicion_max`); cada operación hasta **10 % del capital en prima**
-(`prem_pct`), con stop de −50 % → pérdida máxima ≈ 5 % por operación (`risk_pct`). Opciones de **14–45 días (ideal 21)**.
+El capital (en USD), el broker y el tipo de cuenta están en la memoria privada (`config`). **Riesgo (decisiones del dueño, 30 nov y 5 dic 2026):** hasta **30 % del capital invertido en opciones a la vez**
+(`exposicion_max`). **Riesgo escalonado:** cada operación hasta **5 % del capital en prima** (`prem_pct`, ~US$347) y hasta
+**10 %** (`prem_pct_apto`, ~US$694) **solo si el setup es APTO**; stop de −50 % de la prima. Contratos con **delta 0.35–0.60**:
+nunca opciones muy fuera del dinero (delta 0.25) para que quepan. Si no cabe un contrato en ese rango, no se opera.
+Opciones de **14–45 días (ideal 21)**.
 Aunque el broker no cobre comisión, el spread sí cuesta.
 
 **Universo (desde 30 nov 2026):** lista fija del dueño en `config.universo` (hoy SPY, IBIT, NVDA, BNO, AVGO, TQQQ, ANT). El equipo trabaja

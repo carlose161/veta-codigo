@@ -18,13 +18,15 @@
     "ANT"
   ],
   "parametros": {
-    "risk_pct": 0.05,
-    "prem_pct": 0.1,
+    "risk_pct": 0.025,
+    "prem_pct": 0.05,
     "exposicion_max": 0.3,
     "dte_target": 21,
     "dte_min": 14,
     "dte_max": 45,
     "min_dte_exit": 7,
-    "max_days": 5
+    "max_days": 5,
+    "risk_pct_apto": 0.05,
+    "prem_pct_apto": 0.1
   }
 }
