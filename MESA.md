@@ -16,7 +16,7 @@ nunca opciones muy fuera del dinero (delta 0.25) para que quepan. Si no cabe un 
 Opciones de **14–45 días (ideal 21)**.
 Aunque el broker no cobre comisión, el spread sí cuesta.
 
-**Universo (desde 30 nov 2026):** lista fija del dueño en `config.universo` (hoy SPY, IBIT, NVDA, BNO, AVGO, TQQQ, ANT). El equipo trabaja
+**Universo (desde 5 dic 2026):** lista fija del dueño en `config.universo` (hoy SOFI, F, WFC, NVDL, RIVN, IBIT, BNO y NVDA; NVDL es NVDA ×2 apalancado). El equipo trabaja
 solo esos tickers. Buscar empresas nuevas es una "reunión de búsqueda" aparte, a pedido del dueño (`python3 warren.py` sin `--lista`).
 **ANT es Anthropic, la empresa que creó a Claude:** al hablar de ANT se dice una vez que el equipo no es neutral, y se trabaja solo con números.
 Cotiza desde el 19 nov 2026: sin historial para tendencias diarias ni backtests de largo plazo.

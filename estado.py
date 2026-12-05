@@ -42,7 +42,15 @@ def _riesgo_escalonado(cfg):
                    "('una moneda al aire'). Opciones de 14–45 días (ideal 21). Wealthsimple no cobra comisión en opciones; el spread sí cuesta.")
 
 
-DECISIONES = [("2026-12-05-riesgo-escalonado", _riesgo_escalonado)]
+def _universo_dic(cfg):
+    cfg["universo"] = ["SOFI", "F", "WFC", "NVDL", "RIVN", "IBIT", "BNO", "NVDA"]
+    cfg["nota_universo"] = ("Decisión de Carlos 2026-12-05: universo de 8 tickers (liquidez, ATM < $300, regla de las 10:00 "
+                            "con evidencia). Salen SPY, AVGO, TQQQ y ANT. NVDA se queda por decisión del dueño aunque sus "
+                            "contratos casi nunca caben en el 5 %; NVDL (NVDA ×2) es la forma barata de operarla. "
+                            "Confirmar spreads en vivo: un ticker con spread ATM > 10 % se revisa.")
+
+
+DECISIONES = [("2026-12-05-riesgo-escalonado", _riesgo_escalonado), ("2026-12-05-universo", _universo_dic)]
 
 
 def _aplicar_decisiones(cfg):
