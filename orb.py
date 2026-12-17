@@ -8,6 +8,7 @@ Regla (igual para el backtest y para hoy):
             y la tendencia diaria NO es alcista          → entrada = cierre de esa vela
   stop    = punto medio del rango (mínimo 0.25 ATR diario de distancia)
   objetivo= entrada ± el mayor entre 2 × riesgo (2R) y 1 ATR diario (para que la opción tenga recorrido)
+  velas   : la ruptura se confirma solo con velas YA CERRADAS; la vela en curso no abre señales (decisión de Carlos, 17 dic 2026)
   horizonte: el resto del día y hasta 3 sesiones más (las opciones se compran a 14–45 días, no son day trading)
 Backtest: la misma regla en cada una de las ~59 sesiones anteriores (solo la primera ruptura del día, ventana 10:00–14:00).
 Evidencia por ticker y lado: n, % objetivo primero, % stop primero, R promedio. Larry la usa para su veredicto.
@@ -45,6 +46,14 @@ def bars5(sym):
     return out, d["meta"]
 
 
+def cerrada(b, ahora=None):
+    """True si la vela de 5 min ya terminó. Yahoo entrega la vela en curso, a veces con la hora del último trato (p. ej. 10:04)."""
+    ahora = ahora or now_ny()
+    if b["d"] < ahora.strftime("%Y-%m-%d"):
+        return True
+    return b["t"].minute % 5 == 0 and b["t"].second == 0 and b["t"] + timedelta(minutes=5) <= ahora
+
+
 def by_day(bars):
     days = {}
     for b in bars:
@@ -52,7 +61,7 @@ def by_day(bars):
     return days
 
 
-def scan_day(day, side_filter, atr):
+def scan_day(day, side_filter, atr, ahora=None):
     """Primera ruptura válida del día. Devuelve dict o None, y el rango."""
     rng = [b for b in day if b["hm"] < OR_END]
     if len(rng) < 5:
@@ -65,6 +74,8 @@ def scan_day(day, side_filter, atr):
     for b in day:
         if b["hm"] < OR_END:
             continue
+        if not cerrada(b, ahora):
+            break  # la vela en curso no confirma rupturas
         tp = (b["h"] + b["l"] + b["c"]) / 3; pv += tp * b["v"]; vol += b["v"]
         vwap = pv / vol if vol else b["c"]
         if b["hm"] >= LAST_ENTRY:

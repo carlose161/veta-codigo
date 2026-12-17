@@ -98,7 +98,7 @@ salen de la memoria (pegar el JSON del documento de estado en la barra lateral).
 
 ## Procedimientos
 
-Agenda (hora de Nueva York, días hábiles): **8:47 pre-mercado** · **10:03 decisión del día** · **11:28, 13:28 y 15:28 seguimiento** de los
+Agenda (hora de Nueva York, días hábiles): **8:47 pre-mercado** · **10:11 decisión del día** · **11:28, 13:28 y 15:28 seguimiento** de los
 contratos decididos · **sábado 10:37 revisión semanal** · reunión de búsqueda a pedido del dueño.
 
 ### 0. Preparación y cierre (toda sesión)
@@ -159,7 +159,9 @@ que son estimaciones de posicionamiento de dealers y que la evidencia de 59 sesi
   `volumen.py backtest` (revisión semanal) mide si algún filtro mejora la regla de las 10:00; lo que cuenta es la columna
   **fuera de muestra (desde el 7 dic)**. Un filtro pasa a decidir solo si Carlos lo aprueba después de esa prueba.
 
-### 2. Decisión del día (10:03)
+### 2. Decisión del día (10:11; antes 10:03)
+**Decisión de Carlos, 17 dic 2026:** la decisión pasa de las 10:03 a las 10:11 y `orb.py` usa solo velas de 5 minutos **ya cerradas**.
+A las 10:11 ya cerraron las velas de 10:00 y 10:05; la vela en curso nunca confirma una ruptura (sí cuenta para ver si una idea ya tocó su stop u objetivo).
 1. `./mesa.sh decision`: Peter mide el **rango de apertura 9:30–10:00** de cada ticker y busca la ruptura (CALL arriba del rango y del
    VWAP, PUT abajo), con la misma regla probada en las **59 sesiones anteriores** (evidencia por ticker y lado: n, % objetivo primero,
    % stop primero, R promedio). Larry juzga cada idea, y el libro abre en papel las que se activaron y no fueron vetadas.
@@ -175,7 +177,7 @@ que son estimaciones de posicionamiento de dealers y que la evidencia de 59 sesi
    monitor avisa rupturas nuevas o movimientos de ±3 %.
 2. **Si hay posiciones abiertas, siempre** se reporta su estado (prima actual, % de ganancia o pérdida, distancia al stop y al objetivo).
    Las de papel se cierran solas por regla; para las REALES el equipo recomienda (mantener / salir) y Carlos ejecuta.
-   Una ruptura que aparece después de las 10:00 es una idea nueva: Peter y Larry la juzgan igual que a las 10:03.
+   Una ruptura que aparece después de las 10:00 es una idea nueva: Peter y Larry la juzgan igual que a las 10:11.
 3. Sin posiciones y sin cambios: guardar memoria y terminar sin mensaje. La revisión de las 15:28 avisa de toda posición que deba
    cerrarse antes de resultados o por tiempo.
 
