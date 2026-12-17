@@ -162,6 +162,7 @@ que son estimaciones de posicionamiento de dealers y que la evidencia de 59 sesi
 ### 2. Decisión del día (10:11; antes 10:03)
 **Decisión de Carlos, 17 dic 2026:** la decisión pasa de las 10:03 a las 10:11 y `orb.py` usa solo velas de 5 minutos **ya cerradas**.
 A las 10:11 ya cerraron las velas de 10:00 y 10:05; la vela en curso nunca confirma una ruptura (sí cuenta para ver si una idea ya tocó su stop u objetivo).
+Al verificar con Webull, pedir **12 barras M5** (no 8): después de las 10:15, con 8 se pierde la vela de 9:30 y el rango sale mal. Usar solo las de hoy.
 1. `./mesa.sh decision`: Peter mide el **rango de apertura 9:30–10:00** de cada ticker y busca la ruptura (CALL arriba del rango y del
    VWAP, PUT abajo), con la misma regla probada en las **59 sesiones anteriores** (evidencia por ticker y lado: n, % objetivo primero,
    % stop primero, R promedio). Larry juzga cada idea, y el libro abre en papel las que se activaron y no fueron vetadas.
