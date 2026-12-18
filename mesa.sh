@@ -29,6 +29,17 @@ for r in orb.get("analisis", []):
         out = subprocess.run(["python3", "libro.py", "abrir", "--ticker", r["ticker"], "--archivo", "orb.json"], capture_output=True, text=True)
         print(r["ticker"], (out.stdout or out.stderr).strip().splitlines()[-1] if (out.stdout or out.stderr).strip() else "")
 PY
+    # Setup de TENDENCIA (18 dic, solo papel): universo + QQQ/SPY + líderes del escáner (variable TEND_EXTRA)
+    python3 tendencia.py hoy ${TEND_EXTRA:+--extra "$TEND_EXTRA"} || echo "TENDENCIA_FALLO"
+    python3 - <<'PY'
+import subprocess
+from common import load
+for r in (load("tendencia.json", {}) or {}).get("analisis", []):
+    s = r.get("senal")
+    if s and s.get("estado", "").startswith("ACTIVADA"):
+        out = subprocess.run(["python3", "libro.py", "abrir", "--ticker", r["ticker"], "--archivo", "tendencia.json"], capture_output=True, text=True)
+        print("TEND", r["ticker"], (out.stdout or out.stderr).strip().splitlines()[-1] if (out.stdout or out.stderr).strip() else "")
+PY
     python3 libro.py rendimiento > /dev/null
     # Fase 1: Time Machine propia, igual para CALL y PUT (state/simulador.json)
     python3 simulador.py --orb || echo "SIMULADOR_FALLO"
@@ -45,6 +56,16 @@ PY
     RAD=$(python3 estado.py radar); [ -n "$RAD" ] && { python3 peter.py --tickers "$RAD" --out peter_radar.json --origen Radar > /dev/null 2>&1 || echo "PETER_RADAR_FALLO"; }
     python3 libro.py revisar || echo "LIBRO_FALLO"
     python3 -c "import json,sys;sys.exit(0 if json.load(open('state/config.json')).get('universo') else 1)" 2>/dev/null && { python3 orb.py > /dev/null 2>&1 || echo "ORB_FALLO"; python3 simulador.py --orb > /dev/null 2>&1 || echo "SIMULADOR_FALLO"; }
+    # setup de TENDENCIA: un disparador puede activarse durante el día (solo papel)
+    python3 tendencia.py hoy ${TEND_EXTRA:+--extra "$TEND_EXTRA"} > /dev/null 2>&1 && python3 - <<'PY'
+import subprocess
+from common import load
+for r in (load("tendencia.json", {}) or {}).get("analisis", []):
+    s = r.get("senal")
+    if s and s.get("estado", "").startswith("ACTIVADA"):
+        out = subprocess.run(["python3", "libro.py", "abrir", "--ticker", r["ticker"], "--archivo", "tendencia.json"], capture_output=True, text=True)
+        print("TEND", r["ticker"], (out.stdout or out.stderr).strip().splitlines()[-1] if (out.stdout or out.stderr).strip() else "")
+PY
     python3 monitor.py       || echo "MONITOR_FALLO"
     ;;
   semanal)
@@ -57,6 +78,9 @@ PY
     # Fase 1: estado APTO / SOLO PAPEL recalculado con la misma regla para CALL y PUT
     python3 strategy.py estados > state/estados.txt 2>&1 || echo "ESTADOS_FALLO"
     # Fase 2: ¿mejoran los filtros de volumen la regla de las 10:00? (universo + muestra amplia, con prueba fuera de muestra)
+    # 18 dic: setup de TENDENCIA (2 años, entrenamiento/prueba) y régimen de mercado
+    python3 tendencia.py backtest --tickers "$UNI,QQQ,SPY,AAPL,MSFT,AMZN,META,TSLA,AMD,AVGO,GOOGL,JPM,XLF" > state/tendencia_bt.txt 2>&1 || echo "TENDENCIA_FALLO"
+    python3 regimen.py > state/regimen.txt 2>&1 || true
     python3 volumen.py backtest --tickers "$UNI,SPY,QQQ,AAPL,MSFT,AMZN,META,TSLA,AMD,BAC,INTC,SLV,XLF,TLT,MARA,SMCI,UBER,T,PFE,GDX,EEM,AVGO,TQQQ" > state/volumen_bt.txt 2>&1 || echo "VOLUMEN_FALLO"
     ;;
   *) echo "modo desconocido: $modo"; exit 1;;

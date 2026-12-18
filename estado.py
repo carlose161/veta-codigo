@@ -50,7 +50,20 @@ def _universo_dic(cfg):
                             "Confirmar spreads en vivo: un ticker con spread ATM > 10 % se revisa.")
 
 
-DECISIONES = [("2026-12-05-riesgo-escalonado", _riesgo_escalonado), ("2026-12-05-universo", _universo_dic)]
+def _tendencias_dic(cfg):
+    # Decisión de Carlos, 18 dic 2026: aprovechar mejor las tendencias. Régimen de mercado (SPY/QQQ vs. media de 20 días)
+    # en la regla de las 10:00, setup de TENDENCIA en papel, QQQ y SPY para ese setup y escáner de fuerza relativa.
+    cfg["universo_tendencia_extra"] = ["QQQ", "SPY"]
+    est = cfg.setdefault("estado_setups", {})
+    est.setdefault("TENDENCIA-CALL", "SOLO PAPEL"); est.setdefault("TENDENCIA-PUT", "SOLO PAPEL")
+    cfg["nota_tendencias"] = ("18 dic 2026 (Carlos): régimen de mercado en la regla de las 10:00 (CALL permitidos si SPY y QQQ "
+                              "están sobre su media de 20 días aunque el ticker siga bajista; PUT al revés). Setup de TENDENCIA "
+                              "(retroceso a la media de 10 días, stop dinámico, 30–60 días de vencimiento) solo en papel, con "
+                              "universo + QQQ, SPY y hasta 5 líderes del escáner de fuerza relativa. Se evalúa cada sábado.")
+
+
+DECISIONES = [("2026-12-05-riesgo-escalonado", _riesgo_escalonado), ("2026-12-05-universo", _universo_dic),
+              ("2026-12-18-tendencias", _tendencias_dic)]
 
 
 def _aplicar_decisiones(cfg):

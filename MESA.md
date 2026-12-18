@@ -163,6 +163,13 @@ que son estimaciones de posicionamiento de dealers y que la evidencia de 59 sesi
 **Decisión de Carlos, 17 dic 2026:** la decisión pasa de las 10:03 a las 10:11 y `orb.py` usa solo velas de 5 minutos **ya cerradas**.
 A las 10:11 ya cerraron las velas de 10:00 y 10:05; la vela en curso nunca confirma una ruptura (sí cuenta para ver si una idea ya tocó su stop u objetivo).
 Al verificar con Webull, pedir **12 barras M5** (no 8): después de las 10:15, con 8 se pierde la vela de 9:30 y el rango sale mal. Usar solo las de hoy.
+
+0. **Régimen y escáner (18 dic, decisión de Carlos).** `python3 regimen.py` da el régimen del mercado (SPY y QQQ sobre su media de
+   20 días = ALCISTA; ambos bajo = BAJISTA; si no, MIXTO). Peter corre el **escáner de fuerza relativa** de Tradytics
+   (`screen_stocks`, kind stock, filtros `min_market_cap_usd` 10000000000, `min_average_dollar_volume_usd` 500000000,
+   `min_price` 10; en régimen ALCISTA: `min_vs_sma_20_pct` 0, orden `return_1m_pct` desc; en BAJISTA: `max_vs_sma_20_pct` 0,
+   orden `return_1m_pct` asc; en MIXTO no se corre) y toma hasta **5 líderes** que no estén en el universo. Luego:
+   `TEND_EXTRA=T1,T2,... ./mesa.sh decision` (sin escáner: `./mesa.sh decision`).
 1. `./mesa.sh decision`: Peter mide el **rango de apertura 9:30–10:00** de cada ticker y busca la ruptura (CALL arriba del rango y del
    VWAP, PUT abajo), con la misma regla probada en las **59 sesiones anteriores** (evidencia por ticker y lado: n, % objetivo primero,
    % stop primero, R promedio). Larry juzga cada idea, y el libro abre en papel las que se activaron y no fueron vetadas.
@@ -171,7 +178,13 @@ Al verificar con Webull, pedir **12 barras M5** (no 8): después de las 10:15, c
 3. **Decisiones:** APROBADA (setup APTO con evidencia; se presenta a Carlos para dinero real), SOLO PAPEL o VETADA. Por cada aprobada: contrato,
    prima, cantidad (tope de 10 % por operación y 30 % de exposición total), stop y objetivo en el subyacente, stop de −50 % de la prima,
    y salida por tiempo (5 sesiones) o antes de resultados. Carlos decide si compra; si compra, se lo dice a Milton para registrarlo como REAL.
-4. Reporte "VETA · Decisión del día · fecha" con tabla por ticker (rango, ruptura sí/no, lado, evidencia, veredicto).
+4. **Setup de TENDENCIA (solo papel, 18 dic):** `mesa.sh decision` corre `tendencia.py hoy` (universo + QQQ, SPY + líderes del
+   escáner): en régimen ALCISTA, CALL cuando un ticker sobre su media de 20 días (que sube) retrocede a su media de 10 y hoy supera
+   el máximo de ayer; PUT en espejo en régimen BAJISTA. Contrato de 30–60 días, delta ~0.55; stop dinámico (mínimo/máximo de los 2
+   últimos días cerrados), sin objetivo fijo, salida a las 15 sesiones. El libro los abre **solo en papel**: nunca se APRUEBAN para
+   dinero real hasta que la revisión semanal muestre evidencia en el periodo de prueba (state/tendencia_bt.txt).
+5. Reporte "VETA · Decisión del día · fecha" con el régimen del mercado arriba, tabla por ticker (rango, ruptura sí/no, lado, evidencia,
+   veredicto) y una sección "Tendencia" con las ideas del setup nuevo y los líderes del escáner.
 
 ### 3a. Seguimiento de contratos (11:28, 13:28 y 15:28)
 1. `./mesa.sh intradia`: el libro revisa cada posición abierta (papel y real) con sus reglas de salida; Peter actualiza los rangos; el
@@ -179,12 +192,19 @@ Al verificar con Webull, pedir **12 barras M5** (no 8): después de las 10:15, c
 2. **Si hay posiciones abiertas, siempre** se reporta su estado (prima actual, % de ganancia o pérdida, distancia al stop y al objetivo).
    Las de papel se cierran solas por regla; para las REALES el equipo recomienda (mantener / salir) y Carlos ejecuta.
    Una ruptura que aparece después de las 10:00 es una idea nueva: Peter y Larry la juzgan igual que a las 10:11.
+   Para correr también el setup de TENDENCIA con los líderes del escáner de la mañana: `TEND_EXTRA=T1,T2 ./mesa.sh intradia`
+   (los tickers están en el reporte de la decisión de hoy). Las posiciones de tendencia mueven su stop dinámico cada día.
 3. Sin posiciones y sin cambios: guardar memoria y terminar sin mensaje. La revisión de las 15:28 avisa de toda posición que deba
    cerrarse antes de resultados o por tiempo.
 
 ### 3. Revisión semanal de rendimiento (sábado)
 1. `./mesa.sh semanal` (backtest diario en el universo de Carlos y en el universo amplio, con optimización entrenamiento/prueba, + rendimiento del
    libro). Además `python3 orb.py` y comentar la evidencia de 59 sesiones de la regla de las 10:00 por ticker y lado, y cómo cambió en la semana.
+   **Desde el 18 dic:** reportar también (a) el régimen de mercado (state/regimen.txt); (b) la regla de las 10:00 separando los casos
+   que se habilitaron solo por el régimen (CALL con tendencia bajista o PUT con tendencia alcista: campo `casos` de state/orb.json,
+   comparar su R promedio con el resto); (c) el setup de TENDENCIA: backtest de 2 años con entrenamiento/prueba
+   (state/tendencia_bt.txt) y las posiciones de papel `TENDENCIA-*` del libro. Referencia del 18 dic: régimen +66 casos con R +0.61
+   (frente a +0.25 del resto, 20 tickers, ~59 sesiones); tendencia: R promedio ≈ 0 en entrenamiento y prueba (sin ventaja todavía).
 2. Medir: operaciones, % aciertos, retorno promedio y mediano por operación, ganancia y pérdida promedio, profit factor,
    drawdown, por setup y por motivo de salida — papel y real por separado.
 3. **Si no se cumple alguna de las 3 metas** (libro con ≥ 5 operaciones cerradas, o backtest): análisis de causas usando

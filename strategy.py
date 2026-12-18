@@ -44,7 +44,8 @@ except Exception:
 # Sin preferencia fija por ningún lado (decisión de Carlos, 5 dic 2026): todo empieza en SOLO PAPEL y la revisión
 # semanal lo recalcula con la MISMA regla para los 4 setups (actualizar_estados).
 ESTADO_SETUPS_DEFECTO = {"CALL-BREAKOUT": "SOLO PAPEL", "PUT-RUPTURA": "SOLO PAPEL",
-                         "CALL-PULLBACK": "SOLO PAPEL", "PUT-REBOTE": "SOLO PAPEL"}
+                         "CALL-PULLBACK": "SOLO PAPEL", "PUT-REBOTE": "SOLO PAPEL",
+                         "TENDENCIA-CALL": "SOLO PAPEL", "TENDENCIA-PUT": "SOLO PAPEL"}  # tendencia: 18 dic, solo papel
 REGLA_APTO = "APTO si en los dos backtests (universo de Carlos y universo amplio) tiene n ≥ 10 y retorno promedio > 0 %"
 
 

@@ -94,7 +94,8 @@ def open_from_peter(b, ticker, real=False, prima=None, contratos=None, force=Fal
                    estado_setup=s.get("estado_setup"), tipo=s["tipo"], entrada_sub=s["entrada"], stop_sub=s["stop"],
                    stop_inicial=s["stop"], objetivo_sub=s["objetivo"], prima_entrada=px, contratos=n,
                    earnings=o.get("earnings"), senal_id=sid,
-                   fuente=("Radar " if archivo == "peter_radar.json" else "ORB " if archivo == "orb.json" else "Peter ") + fecha_sig)
+                   fuente=("Radar " if archivo == "peter_radar.json" else "ORB " if archivo == "orb.json"
+                           else "TEND " if archivo == "tendencia.json" else "Peter ") + fecha_sig)
 
 
 def close(b, p, prima, motivo):
@@ -161,17 +162,30 @@ def review(b):
         dte = (exp.date() - n.date()).days
         motivo = None
         call = p["tipo"] == "call"
+        tend = str(p.get("setup", "")).startswith("TENDENCIA")
+        if tend:
+            # setup de tendencia (18 dic): stop dinámico = mínimo (CALL) / máximo (PUT) de los 2 últimos días cerrados,
+            # solo a favor; sin objetivo fijo; salida a las 15 sesiones
+            cerr = [x for x in bars if x["t"] < today][-2:]
+            if len(cerr) == 2:
+                nuevo = min(x["l"] for x in cerr) if call else max(x["h"] for x in cerr)
+                mejor = nuevo > p["stop_sub"] if call else nuevo < p["stop_sub"]
+                if mejor:
+                    p["stop_sub"] = round(nuevo, 2); p["stop_desde"] = n.isoformat(timespec="minutes")
+                    alerts.append(f"#{p['id']} {p['contrato']}: stop dinámico movido a {p['stop_sub']}")
+                    hi, lo = spot, spot  # el nuevo stop rige desde ahora
+            hi_o = lo_o = None  # sin objetivo fijo
         if (call and lo <= p["stop_sub"]) or (not call and hi >= p["stop_sub"]):
             motivo = "breakeven" if p["breakeven"] else "stop subyacente"
-        elif (call and hi_o >= p["objetivo_sub"]) or (not call and lo_o <= p["objetivo_sub"]):
+        elif not tend and ((call and hi_o >= p["objetivo_sub"]) or (not call and lo_o <= p["objetivo_sub"])):
             motivo = "objetivo"
         elif r <= P["opt_stop"]:
             motivo = "stop prima −50 %"
         elif p.get("earnings") and p["earnings"] <= (n.date() + timedelta(days=1)).isoformat() and p["earnings"] >= today:
             motivo = "salida antes de earnings"
-        elif p["sesiones"] > P["max_days"] or dte <= P["min_dte_exit"]:
+        elif p["sesiones"] > (15 if tend else P["max_days"]) or dte <= P["min_dte_exit"]:
             motivo = "tiempo"
-        if r >= P["be_trigger"] and not p["breakeven"]:
+        if r >= P["be_trigger"] and not p["breakeven"] and not tend:
             p["breakeven"] = True; p["stop_sub"] = p["entrada_sub"]; p["stop_desde"] = n.isoformat(timespec="minutes")
             alerts.append(f"#{p['id']} {p['contrato']} +{r*100:.0f}%: stop movido a breakeven ({p['entrada_sub']})")
         p["ultimo"] = {"t": n.isoformat(timespec="minutes"), "spot": spot, "bid": bid, "ret_pct": round(r * 100, 1), "dte": dte}
@@ -182,7 +196,7 @@ def review(b):
                 alerts.append(f"⚠️ REAL #{p['id']} {p['contrato']}: regla de salida '{motivo}' activada "
                               f"(subyacente {spot}, bid {bid}, {r*100:+.0f}%). Decisión del usuario.")
     # señales pendientes de Peter que se activaron → posición de papel
-    for archivo in ("peter.json", "peter_radar.json"):
+    for archivo in ("peter.json", "peter_radar.json"):  # (tendencia.json lo abre mesa.sh cuando se activa)
       pj = load(archivo, {}) or {}
       if archivo != "peter.json" and pj.get("fecha", "")[:10] != today:
           continue  # el radar solo vale el día en que se hizo

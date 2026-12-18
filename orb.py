@@ -3,9 +3,10 @@
 Regla (igual para el backtest y para hoy):
   rango   = máximo y mínimo de las velas de 5 min entre 9:30 y 10:00 (hora de Nueva York)
   CALL    : una vela de 5 min CIERRA sobre el máximo del rango, por encima del VWAP del día,
-            y la tendencia diaria NO es bajista          → entrada = cierre de esa vela
+            y la tendencia diaria NO es bajista, o el RÉGIMEN de mercado es ALCISTA   → entrada = cierre de esa vela
   PUT     : una vela CIERRA bajo el mínimo del rango, por debajo del VWAP,
-            y la tendencia diaria NO es alcista          → entrada = cierre de esa vela
+            y la tendencia diaria NO es alcista, o el RÉGIMEN de mercado es BAJISTA   → entrada = cierre de esa vela
+  Régimen (regimen.py, decisión de Carlos 18 dic): SPY y QQQ sobre su media de 20 días = ALCISTA; ambos bajo = BAJISTA.
   stop    = punto medio del rango (mínimo 0.25 ATR diario de distancia)
   objetivo= entrada ± el mayor entre 2 × riesgo (2R) y 1 ATR diario (para que la opción tenga recorrido)
   velas   : la ruptura se confirma solo con velas YA CERRADAS; la vela en curso no abre señales (decisión de Carlos, 17 dic 2026)
@@ -19,6 +20,7 @@ import argparse, sys, time
 from datetime import datetime, timezone, timedelta
 from common import get_json, daily_bars, indicators, save, load, now_ny
 from strategy import trend, P
+import regimen
 
 try:
     from zoneinfo import ZoneInfo
@@ -115,10 +117,13 @@ def daily_context(sym):
     return db, ind, tr
 
 
-def allowed(tend):
-    if tend == "ALCISTA": return ("call",)
-    if tend == "BAJISTA": return ("put",)
-    return ("call", "put")
+def allowed(tend, reg="MIXTO"):
+    """Lados permitidos. La tendencia del ticker filtra, pero el régimen del mercado puede reabrir el lado bloqueado
+    (p. ej. un ticker aún bajista en un mercado que ya giró al alza: se permiten CALL)."""
+    lados = []
+    if tend != "BAJISTA" or reg == "ALCISTA": lados.append("call")
+    if tend != "ALCISTA" or reg == "BAJISTA": lados.append("put")
+    return tuple(lados)
 
 
 def analyze(sym):
@@ -127,20 +132,25 @@ def analyze(sym):
     dates = sorted(days)
     db, ind, tr = daily_context(sym)
     today = now_ny().strftime("%Y-%m-%d")
+    try:
+        regs = regimen.por_fecha()
+    except Exception:
+        regs = {}
+    reg_de = lambda d: regimen.para_sesion(d, regs) if regs else "MIXTO"
     # ---- backtest en sesiones anteriores
     stats = {"call": [], "put": []}
     for k, d in enumerate(dates):
         if d == today:
             continue
         tend, atr = tr.get(d, ("SIN DATOS", None))
-        sig, _ = scan_day(days[d], allowed(tend), atr)
+        sig, _ = scan_day(days[d], allowed(tend, reg_de(d)), atr)
         if not sig:
             continue
         later = [b for b in days[d] if b["t"] > sig["t"]]
         for d2 in dates[k + 1:k + HOLD_SESSIONS]:
             later += days[d2]
         res, R = outcome(sig, later)
-        stats[sig["tipo"]].append({"fecha": d, "resultado": res, "R": R})
+        stats[sig["tipo"]].append({"fecha": d, "resultado": res, "R": R, "regimen": reg_de(d), "tendencia": tend})
     ev = {}
     for side, lst in stats.items():
         n = len(lst)
@@ -150,13 +160,15 @@ def analyze(sym):
                     "R_prom": round(sum(x["R"] for x in lst) / n, 2) if n else None}
     # ---- hoy
     tend, atr = tr.get(today, (trend(ind, len(ind["c"]) - 1), ind["atr"][-1]))
+    reg = reg_de(today)
     row = {"ticker": sym, "precio": round(meta.get("regularMarketPrice") or bars[-1]["c"], 2), "vela_analizada": today,
-           "tendencia": tend, "atr": round(atr or 0, 2), "evidencia": ev, "senal": None}
+           "tendencia": tend, "regimen": reg, "atr": round(atr or 0, 2), "evidencia": ev, "senal": None,
+           "casos": stats}
     td = days.get(today)
     if not td:
         row["que_esperar"] = "Sin velas de hoy todavía (mercado cerrado o antes de la apertura)."
         return row
-    sig, rng = scan_day(td, allowed(tend), atr)
+    sig, rng = scan_day(td, allowed(tend, reg), atr)
     if rng:
         row["rango_alto"], row["rango_bajo"] = round(rng[0], 2), round(rng[1], 2)
         row["max_20d"], row["min_20d"] = round(rng[0], 2), round(rng[1], 2)  # para el monitor: niveles a vigilar
@@ -165,11 +177,11 @@ def analyze(sym):
             row["que_esperar"] = "El rango de apertura (9:30–10:00) aún no termina."
         else:
             lados = " o ".join({"call": f"CALL si cierra una vela de 5 min sobre {rng[0]:.2f} y sobre el VWAP",
-                                "put": f"PUT si cierra bajo {rng[1]:.2f} y bajo el VWAP"}[s] for s in allowed(tend))
-            row["que_esperar"] = f"Sin ruptura todavía. Tendencia diaria {tend.lower()}: {lados}."
+                                "put": f"PUT si cierra bajo {rng[1]:.2f} y bajo el VWAP"}[s] for s in allowed(tend, reg))
+            row["que_esperar"] = f"Sin ruptura todavía. Tendencia diaria {tend.lower()}, régimen {reg.lower()}: {lados}."
         return row
     side = sig["tipo"]
-    s = {"fecha": today, "setup": f"ORB-{side.upper()}", "tipo": side, "tendencia": tend,
+    s = {"fecha": today, "setup": f"ORB-{side.upper()}", "tipo": side, "tendencia": tend, "regimen": reg,
          "hora_ruptura": sig["t"].strftime("%H:%M"), "entrada": round(sig["entrada"], 2), "stop": round(sig["stop"], 2),
          "objetivo": round(sig["objetivo"], 2), "riesgo_accion": round(sig["r"], 2), "atr": round(atr or sig["r"], 2),
          "vwap": round(sig["vwap"], 2), "rsi": None, "adx": None}
