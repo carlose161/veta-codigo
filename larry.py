@@ -5,7 +5,7 @@ Uso: python3 larry.py   → state/larry.json
 import json, sys
 from datetime import datetime, timedelta
 from common import load, save, now_ny
-from strategy import P
+from strategy import P, delta_fuera_de_rango
 
 CICLICOS = {"13": "petróleo y gas", "29": "refinación", "28": "químicos/fertilizantes", "10": "minería",
             "33": "metales", "44": "transporte marítimo", "36": "semiconductores/electrónica (cíclico de memoria)"}
@@ -96,6 +96,9 @@ def main():
         if "contrato" not in o:
             veto.append(f"sin contrato operable: {o.get('error')}")
         else:
+            fd = delta_fuera_de_rango(o)
+            if fd:
+                veto.append(fd)
             if o.get("contratos_sugeridos", 0) == 0:
                 veto.append(f"la prima (${o['prima_por_contrato']}) excede el riesgo máximo por operación con este capital")
             if o.get("earnings_dentro_del_plan"):

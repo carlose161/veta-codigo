@@ -30,6 +30,7 @@ Gestión de la opción (idéntica en backtest y libro):
 P = dict(adx_min=20, rsi_pb=(40, 60), vol_mult=1.3, breakout_n=20, stop_min_atr=1.0, stop_max_atr=2.5,
          target_r=2.0, dte_target=45, dte_min=30, dte_max=60, delta=0.60, opt_stop=-0.50, be_trigger=0.40,
          max_days=10, min_dte_exit=21, risk_pct=0.02, prem_pct=0.05, prem_pct_apto=0.10, risk_pct_apto=0.05, exposicion_max=0.30,
+         delta_min=0.35, delta_max=0.60,  # rango permitido del contrato (decisión del dueño, 5 dic; veto automático, 19 dic)
          setups=("CALL-BREAKOUT", "CALL-PULLBACK", "PUT-RUPTURA", "PUT-REBOTE"))
 
 try:  # la revisión semanal puede ajustar parámetros en state/config.json → "parametros"
@@ -122,6 +123,19 @@ def watch_note(bars, ind, i):
                 f"o cierre sobre el máximo de 20 días ({hi20:.2f}) con volumen.")
     return (f"Tendencia bajista. Esperar rebote a la SMA20 (~{s20:.2f}) con vela bajista, "
             f"o cierre bajo el mínimo de 20 días ({lo20:.2f}) con volumen.")
+
+
+def delta_fuera_de_rango(o):
+    """Veto automático de delta (decisión de Carlos, 19 dic 2026): devuelve el motivo si el contrato
+    tiene delta fuera de delta_min–delta_max (0.35–0.60), o None si está en regla. Sin delta, no se puede comprobar."""
+    d = (o or {}).get("delta")
+    lo, hi = P["delta_min"], P["delta_max"]
+    if d is None:
+        return f"contrato sin delta: no se puede comprobar la regla {lo:.2f}–{hi:.2f}"
+    d = abs(d)
+    if d < lo or d > hi:
+        return f"delta {d:.2f} fuera de la regla {lo:.2f}–{hi:.2f}"
+    return None
 
 
 def topes(estado=None):

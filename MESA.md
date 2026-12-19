@@ -13,6 +13,8 @@ El capital (en USD), el broker y el tipo de cuenta están en la memoria privada 
 (`exposicion_max`). **Riesgo escalonado:** cada operación hasta **5 % del capital en prima** (`prem_pct`, ~US$347) y hasta
 **10 %** (`prem_pct_apto`, ~US$694) **solo si el setup es APTO**; stop de −50 % de la prima. Contratos con **delta 0.35–0.60**:
 nunca opciones muy fuera del dinero (delta 0.25) para que quepan. Si no cabe un contrato en ese rango, no se opera.
+**Veto automático de delta (decisión del dueño, 19 dic 2026):** `larry.py` veta toda idea cuyo contrato tenga delta fuera de
+0.35–0.60 (`delta_min`/`delta_max`), y `libro.py` no abre en papel ningún contrato fuera de ese rango, tampoco los del setup de TENDENCIA.
 Opciones de **14–45 días (ideal 21)**.
 Aunque el broker no cobre comisión, el spread sí cuesta.
 

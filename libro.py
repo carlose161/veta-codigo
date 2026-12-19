@@ -11,7 +11,7 @@ Estado en state/libro.json. Nunca envía órdenes a ningún broker.
 import argparse, json, re, sys
 from datetime import datetime, timezone, timedelta
 from common import option_chain, daily_bars, save, load, now_ny, next_earnings, get_json
-from strategy import P, estado_setup
+from strategy import P, estado_setup, delta_fuera_de_rango
 from backtest import stats, diagnose, COMM
 
 
@@ -62,6 +62,9 @@ def open_from_peter(b, ticker, real=False, prima=None, contratos=None, force=Fal
         o = s["opcion_economica"]
     if "contrato" not in o:
         raise SystemExit(f"{ticker}: sin contrato válido ({o.get('error')})")
+    fd = delta_fuera_de_rango(o)
+    if fd and not real:  # veto automático de delta (19 dic); una operación real de Carlos se registra igual
+        raise SystemExit(f"{ticker}: no se abre {o['contrato']}: {fd} (VETADA)")
     cuenta_ = "REAL" if real else "PAPEL"
     fecha_sig = s.get("fecha") or row.get("vela_analizada") or ""
     sid = f"{ticker}|{s['setup']}|{fecha_sig}"
