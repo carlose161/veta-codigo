@@ -145,6 +145,8 @@ def actualizar_estados(n_min=10):
         filas.append(f"{s:14} lista n={w.get('n')} {w.get('ret_prom_pct')} % | amplio n={a.get('n')} {a.get('ret_prom_pct')} % → {nuevo[s]}")
     cfg = load("config.json", {}) or {}
     antes = cfg.get("estado_setups")
+    # conserva los estados que esta regla no calcula (TENDENCIA-*); corregido el 19 dic 2026
+    nuevo = {**ESTADO_SETUPS_DEFECTO, **(antes or {}), **nuevo}
     cfg["estado_setups"] = nuevo
     cfg["estado_setups_regla"] = REGLA_APTO
     cfg["estado_setups_fecha"] = now_ny().isoformat(timespec="minutes")

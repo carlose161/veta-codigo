@@ -14,6 +14,7 @@ memoria privada que se carga con `python3 estado.py importar`.
 | `libro.py` | Libro de papel y real: revisar, abrir, registrar, cerrar, rendimiento |
 | `backtest.py` | Backtest de las reglas con opciones modeladas, diagnóstico y optimización entrenamiento/prueba |
 | `monitor.py` | Cambios intradía que obligan a reunir al equipo |
+| `orb_opcion.py` | La regla de las 10:00 con opción modelada y prueba en paralelo de salidas más largas (solo medición) |
 | `estado.py` | Exporta/importa la memoria mínima entre sesiones |
 | `mesa.sh` | `premercado` · `radar` · `intradia` · `semanal` |
 

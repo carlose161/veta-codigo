@@ -20,6 +20,7 @@ Regla de Larry: un filtro solo se propone para decidir si, en el backtest, mejor
 import argparse, math, time
 from orb import bars5, by_day, daily_context, allowed, outcome, HOLD_SESSIONS, OR_END, LAST_ENTRY
 from common import save, load, now_ny
+import regimen
 
 N_REF = 20       # sesiones para el promedio por hora
 INICIO_PRUEBA = "2026-12-07"  # desde aquí, casos fuera de muestra
@@ -137,6 +138,7 @@ def resumen(lst):
 
 def backtest(tickers):
     casos = []
+    regs = regimen.por_fecha()  # la misma regla que orb.py, régimen incluido (corregido el 19 dic 2026)
     for sym in tickers:
         try:
             bars, _ = bars5(sym); days = by_day(bars); dates = sorted(days)
@@ -148,14 +150,16 @@ def backtest(tickers):
             if d == hoy or k == 0:
                 continue
             tend, atr = tr.get(d, ("SIN DATOS", None))
-            sig = senal_con_contexto(days, dates, k, allowed(tend), atr)
+            reg = regimen.para_sesion(d, regs)
+            sig = senal_con_contexto(days, dates, k, allowed(tend, reg), atr)
             if not sig:
                 continue
             later = [b for b in days[d] if b["t"] > sig["t"]]
             for d2 in dates[k + 1:k + HOLD_SESSIONS]:
                 later += days[d2]
             res, R = outcome(sig, later)
-            casos.append({"ticker": sym, "fecha": d, "tipo": sig["tipo"], "res": res, "R": R, **sig["ctx"]})
+            casos.append({"ticker": sym, "fecha": d, "tipo": sig["tipo"], "res": res, "R": R,
+                          "regimen": reg, "tendencia": tend, **sig["ctx"]})
         time.sleep(0.5)
     tabla = {}
     for nombre, f in FILTROS.items():

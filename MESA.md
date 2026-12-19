@@ -205,6 +205,14 @@ Al verificar con Webull, pedir **12 barras M5** (no 8): después de las 10:15, c
    comparar su R promedio con el resto); (c) el setup de TENDENCIA: backtest de 2 años con entrenamiento/prueba
    (state/tendencia_bt.txt) y las posiciones de papel `TENDENCIA-*` del libro. Referencia del 18 dic: régimen +66 casos con R +0.61
    (frente a +0.25 del resto, 20 tickers, ~59 sesiones); tendencia: R promedio ≈ 0 en entrenamiento y prueba (sin ventaja todavía).
+   **Desde el 19 dic (decisión de Carlos):** reportar también `state/orb_opcion.txt`, que ya corre en `mesa.sh semanal`:
+   (a) las 3 metas sobre la regla de las 10:00 con una opción modelada, total, CALL y PUT; (b) la **prueba en paralelo** de salidas
+   más largas (objetivo de 2 ATR, con stop normal y con stop doble), contando solo los casos desde el 21 dic 2026. Es SOLO
+   MEDICIÓN: no cambia `orb.py`, el libro ni las decisiones. Regla fijada de antemano: ≥ 30 casos nuevos terminados (5 sesiones completas), promedio
+   positivo y ≥ 5 puntos mejor que el actual, sin empeorar un lado con ≥ 10 casos, y mejora también en la muestra amplia.
+   Aun si cumple, decide Carlos. Referencia al elegirlas: perdían en el entrenamiento y solo ganaban en la mitad más reciente.
+   Desde esa fecha `volumen.py backtest` aplica el régimen de mercado (antes no), así que su base y los casos de la prueba de
+   NetFlow incluyen también las rupturas habilitadas por el régimen: no comparar sin decirlo con los números del 19 dic.
 2. Medir: operaciones, % aciertos, retorno promedio y mediano por operación, ganancia y pérdida promedio, profit factor,
    drawdown, por setup y por motivo de salida — papel y real por separado.
 3. **Si no se cumple alguna de las 3 metas** (libro con ≥ 5 operaciones cerradas, o backtest): análisis de causas usando

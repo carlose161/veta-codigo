@@ -82,6 +82,8 @@ PY
     python3 tendencia.py backtest --tickers "$UNI,QQQ,SPY,AAPL,MSFT,AMZN,META,TSLA,AMD,AVGO,GOOGL,JPM,XLF" > state/tendencia_bt.txt 2>&1 || echo "TENDENCIA_FALLO"
     python3 regimen.py > state/regimen.txt 2>&1 || true
     python3 volumen.py backtest --tickers "$UNI,SPY,QQQ,AAPL,MSFT,AMZN,META,TSLA,AMD,BAC,INTC,SLV,XLF,TLT,MARA,SMCI,UBER,T,PFE,GDX,EEM,AVGO,TQQQ" > state/volumen_bt.txt 2>&1 || echo "VOLUMEN_FALLO"
+    # 19 dic: la regla de las 10:00 con opción modelada (3 metas) y salidas más largas en paralelo — SOLO MEDICIÓN
+    python3 orb_opcion.py ${UNI:+--tickers "$UNI"} --muestra "SPY,QQQ,AAPL,MSFT,AMZN,META,TSLA,AMD,BAC,INTC,SLV,XLF,TLT,MARA,SMCI,UBER,T,PFE,GDX,EEM,AVGO,TQQQ" > state/orb_opcion.txt 2>&1 || echo "ORB_OPCION_FALLO"
     ;;
   *) echo "modo desconocido: $modo"; exit 1;;
 esac
