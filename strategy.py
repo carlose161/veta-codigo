@@ -19,7 +19,8 @@ Niveles del subyacente:
   objetivo= entrada ± 2 × riesgo (2R)
 
 Gestión de la opción (idéntica en backtest y libro):
-  - vencimiento 30-60 días (ideal 45), delta ≈ 0.60 (algo dentro del dinero: menos theta)
+  - vencimiento 30-60 días (ideal 45), delta entre 0.35 y 0.60; todo el rango pesa igual (Carlos, 19 dic 2026).
+    P["delta"] = 0.60 queda solo para los backtests con opción modelada.
   - SALIDA OBJETIVO : el subyacente toca el objetivo
   - SALIDA STOP     : el subyacente toca el stop, o la prima cae −50 %
   - BREAKEVEN       : si la prima llega a +40 %, el stop del subyacente pasa al precio de entrada

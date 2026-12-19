@@ -12,7 +12,7 @@ Regla (velas diarias; igual en el backtest y en vivo):
   stop inicial = mínimo de los 2 últimos días (CALL) / máximo de los 2 últimos días (PUT)
   stop dinámico: cada día se mueve al mínimo (CALL) o máximo (PUT) de los 2 últimos días cerrados, solo a favor
   sin objetivo fijo: se deja correr; salida por stop dinámico o a las 15 sesiones
-  opción: vencimiento 30–60 días (ideal 45), delta ≈ 0.55; stop de la prima −50 %
+  opción: vencimiento 30–60 días (ideal 45), delta 0.35–0.60 (todo el rango pesa igual); stop de la prima −50 %
 
 Uso:
   python3 tendencia.py hoy [--tickers A,B] [--extra X,Y]   → state/tendencia.json (formato de peter.json)
@@ -155,7 +155,7 @@ def hoy(tickers, capital):
             inval = spot <= s["stop"] if up else spot >= s["stop"]
             sig["estado"] = "INVALIDADA (ya en stop)" if inval else ("ACTIVADA" if act else "PENDIENTE (esperar que rompa el disparador)")
             if act and not inval:
-                sig["opcion"] = pick_option(ys, sig, spot, next_earnings(ys), capital, target_delta=0.55)
+                sig["opcion"] = pick_option(ys, sig, spot, next_earnings(ys), capital)
             row["senal"] = sig
             out.append(row)
         except Exception as e:

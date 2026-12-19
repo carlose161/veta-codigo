@@ -15,6 +15,10 @@ El capital (en USD), el broker y el tipo de cuenta están en la memoria privada 
 nunca opciones muy fuera del dinero (delta 0.25) para que quepan. Si no cabe un contrato en ese rango, no se opera.
 **Veto automático de delta (decisión del dueño, 19 dic 2026):** `larry.py` veta toda idea cuyo contrato tenga delta fuera de
 0.35–0.60 (`delta_min`/`delta_max`), y `libro.py` no abre en papel ningún contrato fuera de ese rango, tampoco los del setup de TENDENCIA.
+**Elección del contrato (decisión del dueño, 19 dic 2026):** Peter (`pick_option`, usado por todos los setups) busca en todo el rango
+0.35–0.60 y todas las deltas pesan igual; ya no apunta a 0.60, ni a 0.35/0.40 como alternativa económica, ni a 0.55 en TENDENCIA. Entre
+los contratos del rango gana: 1) el que cabe en los topes de la cuenta, 2) spread (sin castigo hasta 5 %) y vencimiento cerca de 45 días,
+3) más open interest.
 Opciones de **14–45 días (ideal 21)**.
 Aunque el broker no cobre comisión, el spread sí cuesta.
 
@@ -182,7 +186,7 @@ Al verificar con Webull, pedir **12 barras M5** (no 8): después de las 10:15, c
    y salida por tiempo (5 sesiones) o antes de resultados. Carlos decide si compra; si compra, se lo dice a Milton para registrarlo como REAL.
 4. **Setup de TENDENCIA (solo papel, 18 dic):** `mesa.sh decision` corre `tendencia.py hoy` (universo + QQQ, SPY + líderes del
    escáner): en régimen ALCISTA, CALL cuando un ticker sobre su media de 20 días (que sube) retrocede a su media de 10 y hoy supera
-   el máximo de ayer; PUT en espejo en régimen BAJISTA. Contrato de 30–60 días, delta ~0.55; stop dinámico (mínimo/máximo de los 2
+   el máximo de ayer; PUT en espejo en régimen BAJISTA. Contrato de 30–60 días, delta 0.35–0.60; stop dinámico (mínimo/máximo de los 2
    últimos días cerrados), sin objetivo fijo, salida a las 15 sesiones. El libro los abre **solo en papel**: nunca se APRUEBAN para
    dinero real hasta que la revisión semanal muestre evidencia en el periodo de prueba (state/tendencia_bt.txt).
 5. Reporte "VETA · Decisión del día · fecha" con el régimen del mercado arriba, tabla por ticker (rango, ruptura sí/no, lado, evidencia,

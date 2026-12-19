@@ -220,11 +220,7 @@ def main():
             s = row.get("senal")
             if s and s["estado"].startswith("ACTIVADA"):
                 earn = next_earnings(sym)
-                s["opcion"] = pick_option(sym, s, row["precio"], earn, capital)
-                if s["opcion"].get("contratos_sugeridos") == 0:
-                    alt = pick_option(sym, s, row["precio"], earn, capital, target_delta=0.35)
-                    alt["nota"] = "Con delta 0.60 la prima excede el máximo por operación; alternativa delta ~0.35."
-                    s["opcion_economica"] = alt
+                s["opcion"] = pick_option(sym, s, row["precio"], earn, capital)  # todo el rango 0.35–0.60, sin delta preferida
             out.append(row)
         except Exception as e:
             out.append({"ticker": sym, "error": f"{type(e).__name__}: {e}"})

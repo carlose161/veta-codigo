@@ -146,14 +146,7 @@ def opcion(sym, plan, spot, earn, capital):
     from peter import pick_option
     if not plan:
         return None
-    o = pick_option(sym, plan, spot, earn, capital)
-    if o.get("contratos_sugeridos") == 0:
-        alt = pick_option(sym, plan, spot, earn, capital, target_delta=0.40)
-        if alt.get("contratos_sugeridos"):
-            alt["nota"] = "Con delta 0.60 la prima no cabe en el tope por operación; alternativa delta ~0.40 (más sensible a theta)."
-            alt["es_alternativa"] = True
-            return alt
-    return o
+    return pick_option(sym, plan, spot, earn, capital)  # todo el rango 0.35–0.60, sin delta preferida
 
 
 # ---------------------------------------------------------------- Warren
@@ -363,7 +356,7 @@ def _tabla_plan(plan, op):
     elif op:
         filas.append(("Contrato", f"sin contrato operable: {op.get('error')}"))
     else:
-        filas.append(("Contrato", f"se elige al activarse (delta ≈ {P['delta']}, {P['dte_min']}–{P['dte_max']} días): "
+        filas.append(("Contrato", f"se elige al activarse (delta {P['delta_min']}–{P['delta_max']}, {P['dte_min']}–{P['dte_max']} días): "
                                   "con el disparador lejos del precio, el contrato de hoy no sería representativo"))
     return "| Plan | Detalle |\n| --- | --- |\n" + "\n".join(f"| {a} | {b} |" for a, b in filas)
 

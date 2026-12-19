@@ -16,7 +16,12 @@ def completed_index(bars):
 
 
 def pick_option(sym, sig, spot, earn, capital, target_delta=None):
-    td = target_delta or P["delta"]
+    """Elige el contrato (decisión de Carlos, 19 dic 2026): busca en todo el rango de delta 0.35–0.60 y todas las
+    deltas del rango pesan igual; la delta ya no se usa para ordenar. Entre los contratos del rango gana, en este orden:
+    1) que quepa en los topes de la cuenta (prima y pérdida al stop de −50 %), 2) spread (sin castigo hasta 5 %)
+    y vencimiento cercano a 45 días, 3) más open interest. target_delta se ignora (se deja por compatibilidad)."""
+    lo, hi = P["delta_min"], P["delta_max"]
+    r_pct0, p_pct0 = topes(sig.get("estado_setup"))
     ch = option_chain(sym)
     today = now_ny().date()
     exps = []
@@ -39,11 +44,15 @@ def pick_option(sym, sig, spot, earn, capital, target_delta=None):
                 continue
             iv, spr, mid = q["iv"], q["spread"], (q["bid"] + q["ask"]) / 2
             d = abs(bs_delta(spot, o["strike"], T, iv, kind=sig["tipo"]))
-            score = abs(d - td) + max(0, spr - 0.05) + abs(dte - P["dte_target"]) / 300
+            if not (lo <= round(d, 2) <= hi):
+                continue  # fuera del rango permitido de delta
+            prima = q["ask"] * 100
+            cabe = prima <= capital * p_pct0 and prima * -P["opt_stop"] <= capital * r_pct0
+            score = (0 if cabe else 1, round(max(0, spr - 0.05) + abs(dte - P["dte_target"]) / 300, 4), -oi)
             if best is None or score < best[0]:
                 best = (score, dict(o, bid=q["bid"], ask=q["ask"], _est=q["estimado"]), dte, iv, d, spr, mid)
     if not best:
-        return {"error": "ningún contrato con spread ≤ 15 % y open interest ≥ 50"}
+        return {"error": f"ningún contrato con delta {lo:.2f}–{hi:.2f}, spread ≤ 15 % y open interest ≥ 50"}
     _, o, dte, iv, d, spr, mid = best
     K, T, ask, bid = o["strike"], dte / 365, o["ask"], o["bid"]
     hold = max(3, min(P["max_days"], round(2 * sig["riesgo_accion"] / max(sig["atr"], 1e-9))))
@@ -109,12 +118,7 @@ def main():
             if sig:
                 earn = next_earnings(ys)
                 sig["estado_setup"] = estado_setup(sig["setup"]) if a.origen == "Warren" else "SOLO PAPEL"  # antes de dimensionar
-                sig["opcion"] = pick_option(ys, sig, spot, earn, capital)
-                if sig["opcion"].get("contratos_sugeridos") == 0:
-                    alt = pick_option(ys, sig, spot, earn, capital, target_delta=0.40)
-                    alt["nota"] = ("Con delta 0.60 la prima no cabe en el tope por operación (5 %, o 10 % si el setup es APTO). "
-                                   "Alternativa delta 0.40: más barata pero más sensible al tiempo y a la volatilidad.")
-                    sig["opcion_economica"] = alt
+                sig["opcion"] = pick_option(ys, sig, spot, earn, capital)  # ya prefiere, dentro de 0.35–0.60, el que cabe
                 # ¿ya se disparó / invalidó hoy?
                 if sig["tipo"] == "call":
                     sig["estado"] = "INVALIDADA (ya en stop)" if spot <= sig["stop"] else ("ACTIVADA (precio sobre el disparador)" if spot >= sig["entrada"] else "PENDIENTE (esperar que rompa el disparador)")
