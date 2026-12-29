@@ -134,11 +134,15 @@ contratos decididos · **sábado 10:37 revisión semanal** · reunión de búsqu
    importar de nuevo SOLO el libro y la vigilancia de la versión nueva si cambiaron, re-exportar y reintentar una vez.
 5. **Reportes (siempre que haya reporte, también en 2b aunque no guarde memoria):** además de enviarlo con SendUserMessage,
    publícalo en el documento de Claude Docs "VETA – Reportes" (https://claude.ai/artifact/SoTqqcX7CojAqMZdxMkuGK ·
-   id `d0f138cf-4647-49ca-8d75-231fed927720`), el más reciente arriba: lee el documento (`read` del proyecto → su nodo → `view`);
+   id `d0f138cf-4647-49ca-8d75-231fed927720`), en la pestaña **"Reportes desde 28 dic 2026"** (la primera del documento), el más
+   reciente arriba. La pestaña "Tab 1" guarda el historial del 30 nov al 24 dic y está llena: **no escribas ahí** (sí se puede leer,
+   por ejemplo el backtest de NetFlow). Lee el documento (`read` del proyecto → en `files` elige la pestaña con ese nombre → su nodo
+   → `view`);
    si el primer título de nivel 2 (`##`) ya es el día de hoy (formato "Lunes 30 nov 2026"), inserta el reporte justo después de ese
    título; si no, inserta después del párrafo introductorio un `## <día de hoy>` y debajo el reporte. Cada reporte empieza con
    `### HH:MM · <nombre de la tarea>` (hora de Nueva York) y lleva el mismo contenido que el mensaje, en markdown (tablas incluidas).
    Una sola operación `insert` con `"side":"after"` sobre el id del bloque. Si falla, dilo al final del mensaje al usuario.
+   Si la pestaña llega a su límite, no crees otra pestaña ni otro documento: dilo al final del mensaje a Carlos.
 
 ### 1. Pre-mercado (8:47)
 1. `./mesa.sh premercado` (Warren en modo lista, Peter diario, libro, Larry).
